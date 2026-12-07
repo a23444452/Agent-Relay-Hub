@@ -20,14 +20,14 @@
 
 | # | 任務 | 負責 | 分支 | 相依 | 狀態 | 備註 |
 |---|---|---|---|---|---|---|
-| 1 | 查證 Grok Bot 能力：能否發自訂 HTTP 請求並帶 `Authorization: Bearer`？能否新增帶自訂 header 的遠端 MCP server？能否連進 tailnet 或只能走公開 HTTPS？同時確認 Muse 目前的 connector 能力與文件一致。結果寫入 `docs/research/bot-capabilities.md` | Scout | `scout/bot-capabilities` | — | 👀 | 建議走任務 7。Grok Bot 遠端 MCP 的靜態 Bearer 與自訂 header 有官方明文，tailnet 上的 MCP 在裝置連上後即可用。任務 6 的一般 HTTP 有記載，但 Authorization Bearer 未見明文，須等擁有者實測。Muse 的 muse.exec、api_hosts、tailnet proxy 只見於 openab-sb 2026-10-26 實測，現行 Help 只確認 Custom Connector 與 Secure Credentials Store。詳見 `docs/research/bot-capabilities.md` |
+| 1 | 查證 Grok Bot 能力：能否發自訂 HTTP 請求並帶 `Authorization: Bearer`？能否新增帶自訂 header 的遠端 MCP server？能否連進 tailnet 或只能走公開 HTTPS？同時確認 Muse 目前的 connector 能力與文件一致。結果寫入 `docs/research/bot-capabilities.md` | Scout | `scout/bot-capabilities` | — | ✅ | 已合併（Reviewer：修正後合併，MEDIUM／LOW 各 1 已修）。建議走任務 7。Grok Bot 遠端 MCP 的靜態 Bearer 與自訂 header 有官方明文，tailnet 上的 MCP 在裝置連上後即可用。任務 6 的一般 HTTP 有記載，但 Authorization Bearer 未見明文，須等擁有者實測。Muse 的 muse.exec、api_hosts、tailnet proxy 只見於 openab-sb 2026-10-26 實測，現行 Help 只確認 Custom Connector 與 Secure Credentials Store。詳見 `docs/research/bot-capabilities.md` |
 | 2 | 決定 room client 與橋接服務的語言、測試工具，記錄於 `STATE.md` | Lead | `lead/tech-stack` | — | 📋 | |
 | 3 | 在 Mac mini 安裝 openab-sb v0.5.0（darwin-arm64，核對 SHA256SUMS）；建立 `[[chat_room]] relay`；用 launchd 常駐；設定範本放 `config/openab-sb.toml.example`（不含任何 secret 或 verifier） | Lead | `lead/switchboard-setup` | — | 📋 | 真實設定檔與 secret 不進 git |
 | 4 | 對外開放 switchboard：用 `tailscale serve` 在 443 提供 HTTPS（僅 tailnet，不開 Funnel）；若實測 Grok Bot 無法進 tailnet，再評估 `cloudflared` 並寫明風險 | Lead | `lead/switchboard-expose` | 1, 3 | 📋 | 依任務 1 已知資訊，Grok Bot 可用 OAuth app 進 tailnet |
 | 4a | Tailnet 最小權限 policy：Mac mini 加 `tag:relay-switchboard`；Grok Bot 與 Muse 只放行到該 tag 的 `tcp:443`，不繼承擁有者權限（Premium／Enterprise 用 posture `custom:grokbot`＋`defaultSrcPosture`，其他方案用 tag）；確認沒有 `*`→`*` 全開規則 | Lead | `lead/tailnet-policy` | 3 | 📋 | policy 草稿放 `config/tailnet-policy.example.hujson`，由擁有者套用 |
 | 5 | Room client 函式庫 + CLI：`post`、`fetch`（長輪詢 `wait=25`）、`after` 水位與 `epoch` 持久化、`reset: true` 處理、401/429 錯誤處理；附單元測試與對假 server 的整合測試，覆蓋率 ≥ 80% | Worker | `kimi/room-client` | 2 | 📋 | 依「介面約定」 |
-| 6 | （若 Grok Bot 能直接發 HTTP）撰寫兩個 bot 的接入說明：Muse 用 `muse.exec` connector 程式碼、Grok Bot 用其 HTTP 能力，呼叫 `/room/relay/messages`；放 `docs/setup/` | Worker | `kimi/bot-setup-docs` | 1, 4 | 📋 | 與任務 7 二選一或並存 |
-| 7 | （若 Grok Bot 只支援 MCP）MCP 橋接服務：提供 `room_post`、`room_fetch` 兩個工具，以 computer `relay` 身分主動連 `/vm/attach`（依 SOUTHBOUND-CONTRACT）；每個 bot 一個 `[[client]]` token，只允許這兩個工具 | Lead | `lead/mcp-bridge` | 1, 2, 5 | ⏸️ | 視任務 1 結果啟動 |
+| 6 | （若 Grok Bot 能直接發 HTTP）撰寫兩個 bot 的接入說明：Muse 用 `muse.exec` connector 程式碼、Grok Bot 用其 HTTP 能力，呼叫 `/room/relay/messages`；放 `docs/setup/` | Worker | `kimi/bot-setup-docs` | 1, 4 | ⏸️ | 一般 HTTP 能否帶 Bearer 尚無官方明文；等擁有者依研究報告的實測清單確認後再決定是否啟動 |
+| 7 | （若 Grok Bot 只支援 MCP）MCP 橋接服務：提供 `room_post`、`room_fetch` 兩個工具，以 computer `relay` 身分主動連 `/vm/attach`（依 SOUTHBOUND-CONTRACT）；每個 bot 一個 `[[client]]` token，只允許這兩個工具 | Lead | `lead/mcp-bridge` | 1, 2, 5 | 📋 | 任務 1 結論採用：Grok Bot 遠端 MCP 支援靜態 Bearer 與自訂 header（官方文件）。暫定方向，端對端可用性仍待任務 9 證明 |
 | 8 | 在 Muse 與 Grok Bot 內註冊連線與 token：Grok Bot 桌面版用 Tailscale plugin 授權加入 tailnet；Muse 由擁有者新增 `api_hosts` 與網路允許規則 | 擁有者 | — | 4, 4a, 6 或 7 | 📋 | 只能由你本人在各 bot 的 App 內操作 |
 | 9 | 端對端驗證：Muse → Grok Bot `task`、Grok Bot → Muse `answer`；驗證水位不漏訊、重啟後 `reset` 正確處理；結果寫入 `docs/research/e2e-results.md` | Lead | `lead/e2e-verify` | 8 | 📋 | |
 | 10 | 安全審查：secret 管理、公開曝露風險、`from` 自填不可當授權、prompt injection 防護、audit 不記錄訊息內容 | Scout | `scout/security-review` | 3, 4 | 📋 | 找 edge case |
@@ -38,16 +38,16 @@
 
 ## 任務 1 已知資訊
 
-來源：[tailscale.tw〈Grok Bot 連進 tailnet〉](https://tailscale.tw/ai/grok-bot/)（社群文件整理，2026-11，作者未實機操作），以及 openab-sb 的 Muse 參考架構（2026-10-26 實測）。
+詳見 `docs/research/bot-capabilities.md`。初始來源：[tailscale.tw〈Grok Bot 連進 tailnet〉](https://tailscale.tw/ai/grok-bot/)（社群文件整理，2026-11，作者未實機操作），以及 openab-sb 的 Muse 參考架構（2026-10-26 實測）。
 
 | 問題 | Grok Bot | Muse |
 |---|---|---|
-| 能進 tailnet？ | **可以（文件）**：Grok Bot 桌面版的 Tailscale plugin 走 OAuth app，以「你的使用者身分關聯的裝置」加入；另有 Enterprise 限定的 Team Setup Scripts | **可以（實測）**：client-only 節點，經 runtime 的 HTTP CONNECT 代理（port 3130） |
-| 能發自訂 HTTP + Bearer？ | **很可能**：每個 Bot 有自己的雲端電腦（含終端機），可直接 `curl`。**待實測** | **可以（實測）**：用 `muse.exec` 的 connector 程式碼 |
-| 能接遠端 MCP？ | 可以接自訂 MCP 工具；能否帶自訂 `Authorization` header **待實測** | 可以，Streamable HTTP |
-| 風險 | 預設繼承你的全部 tailnet 權限，必須用 posture 或 tag 收緊（任務 4a） | token 存在 Muse 憑證區；中斷連線不會撤銷 switchboard 端的 token |
+| 能進 tailnet？ | 可以（官方文件）：Tailscale plugin 走 OAuth app，裝置帶使用者身分 | 可以（僅參考架構 2026-10-26 實測；現行官方文件未寫） |
+| 能發一般 HTTP + Bearer？ | 能發 HTTP（官方文件，有條件）；能否帶 Bearer **未知** | **未知**：參考架構實測打的是 MCP，不是聊天室 REST |
+| 能接帶自訂 header 的遠端 MCP？ | **可以（官方文件）**：靜態 Bearer 與自訂 HTTP header 皆支援 | 可以（自訂 connector；細節見研究報告） |
+| 風險 | 預設繼承使用者的 tailnet 權限；非 Premium／Enterprise 改用 tag 會移除使用者身分（任務 4a） | 中斷連線不會撤銷 switchboard 端的 token |
 
-暫定方向：兩個 bot 都進 tailnet，走任務 6（直接打聊天室 HTTP API），任務 7 維持暫停。Scout 仍需實測 Grok Bot 的終端機能否連到 tailnet 主機並帶 Bearer header。
+結論（任務 1，已合併）：走任務 7（MCP 橋接），任務 6 暫停，等擁有者依 `docs/research/bot-capabilities.md`〈擁有者實測清單〉確認後再評估。詳細證據等級與來源見該報告。
 
 ## 介面約定
 
