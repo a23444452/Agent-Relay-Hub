@@ -22,6 +22,12 @@
 - **Alternatives Considered:** 共用單一工作目錄
 - **Trade-offs:** 需要管理多個 worktree
 
+- **Decision:** Muse 與 Grok Bot 透過 openab-sb v0.5.0 的 chat room（`relay`）交換訊息，switchboard 架在 Mac mini 上
+- **Date:** 2026-12-07
+- **Rationale:** 兩個雲端 bot 都只能主動往外連線；chat room 是現成的 store-and-forward 訊息交換，Mac mini 不需開放連入 port；Muse 已有官方實測
+- **Alternatives Considered:** 自建訊息佇列服務；用 GitHub issue 留言當訊息通道
+- **Trade-offs:** 訊息只存在記憶體（最多 1000 則，重啟清空）；只有共用密碼、沒有個別身分；Grok Bot 能否接入尚未驗證（PLAN 任務 1）
+
 ## Technical Constraints
 
 - 技術棧尚未決定。
