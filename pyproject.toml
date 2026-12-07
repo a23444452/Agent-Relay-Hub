@@ -12,6 +12,9 @@ dependencies = [
     "websockets>=17.4",
 ]
 
+[project.scripts]
+relay = "agent_relay_hub.cli:main"
+
 [build-system]
 requires = ["uv_build>=0.9.28,<0.10.0"]
 build-backend = "uv_build"
