@@ -1,0 +1,37 @@
+# openab-sb v0.5.0 switchboard for Agent Relay Hub.
+# Copy to ~/.config/openab-sb/openab-sb.toml (mode 600) and replace every
+# sha256:REPLACE_ME with a verifier from `openab-sb gen-secret`.
+# Only verifiers go here; secrets and tokens live in separate 0600 files.
+
+# Loopback only. `tailscale serve` (PLAN task 4) provides TLS in front.
+listen = "127.0.0.1:8790"
+max_inflight = 8
+
+# Audit log: JSON lines, absolute path (replace YOU). Call arguments are not logged.
+audit_path = "/Users/YOU/Library/Logs/openab-sb/audit.jsonl"
+audit_args = false
+
+# Chat room shared by the bots. Secret: ~/.config/openab-sb/room-relay.secret
+[[chat_room]]
+name = "relay"
+secret_sha256 = "sha256:REPLACE_ME"
+
+# The MCP bridge (PLAN task 7) dials in as this computer.
+# Secret: ~/.config/openab-sb/computer-relay.secret
+[[computer]]
+name = "relay"
+secret_sha256 = "sha256:REPLACE_ME"
+
+# One client per bot, allowed only the two bridge tools.
+# Tokens: ~/.config/openab-sb/client-<name>.token
+[[client]]
+name = "grok-bot"
+token_sha256 = "sha256:REPLACE_ME"
+computers = { relay = ["room_post", "room_fetch"] }
+max_inflight = 4
+
+[[client]]
+name = "muse"
+token_sha256 = "sha256:REPLACE_ME"
+computers = { relay = ["room_post", "room_fetch"] }
+max_inflight = 4
