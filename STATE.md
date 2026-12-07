@@ -28,13 +28,20 @@
 - **Alternatives Considered:** 自建訊息佇列服務；用 GitHub issue 留言當訊息通道
 - **Trade-offs:** 訊息只存在記憶體（最多 1000 則，重啟清空）；只有共用密碼、沒有個別身分；Grok Bot 能否接入尚未驗證（PLAN 任務 1）
 
+- **Decision:** 聊天室 client（任務 5）與 MCP 橋接服務（任務 7）用 Python 3.13，以 `uv` 管理；HTTP 用 `httpx`，WebSocket 用 `websockets`，外部輸入驗證用 `pydantic` v2；測試用 `pytest`、`pytest-asyncio`、`pytest-cov`（覆蓋率門檻 80%）；lint 與格式化用 `ruff`；套件放 `src/agent_relay_hub/`，測試放 `tests/`
+- **Date:** 2026-12-08
+- **Rationale:** openab-sb 官方的 southbound 參考 daemon（`examples/muse-daemon/sb_daemon.py`）就是 Python + `websockets`，可直接對照其重連、401 退避與關閉碼處理；`httpx` 同時支援長輪詢的 async 呼叫；`uv` 與 Python 3.13 已在 Mac mini 上
+- **Alternatives Considered:** TypeScript（Node + `ws` + `zod`）；Rust（與 openab-sb 同語言，但開發成本較高）
+- **Trade-offs:** 需在 Mac mini 上維護 Python 執行環境；橋接服務的 `room_fetch` 長輪詢必須小於 switchboard 的單次工具呼叫逾時（預設 60 s），約定 `wait` ≤ 25 s
+
 ## Technical Constraints
 
-- 技術棧尚未決定。
+- Python ≥ 3.13；相依版本鎖在 `uv.lock`。
+- 橋接服務遵守 openab-sb `docs/SOUTHBOUND-CONTRACT.md`：401 時至多每 5 分鐘重試一次，關閉碼 4002／4003 不重連。
 
 ## Deferred Decisions
 
-- 程式語言、框架、測試工具：等第一個需求確定後由 Lead 決定並記錄於此。
+（尚無）
 
 ## Changed Decisions
 
