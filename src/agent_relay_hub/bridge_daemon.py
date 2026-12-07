@@ -13,13 +13,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 from agent_relay_hub.bridge_rpc import handle_frame
 from agent_relay_hub.bridge_tools import Room
 
 BACKOFF_START = 1.0
 BACKOFF_CAP = 60.0
+MAX_DOUBLINGS = 6  # 1 s * 2**6 = 64 s, already past the cap
 BACKOFF_JITTER = 0.2
 STABLE_AFTER = 60.0
 UNAUTHORIZED_RETRY = 300.0
@@ -45,8 +46,8 @@ class Backoff:
     attempt: int = 0
 
     def next_delay(self) -> float:
-        base = min(BACKOFF_START * 2**self.attempt, BACKOFF_CAP)
-        self.attempt += 1
+        base = min(BACKOFF_START * 2 ** min(self.attempt, MAX_DOUBLINGS), BACKOFF_CAP)
+        self.attempt = min(self.attempt + 1, MAX_DOUBLINGS)
         return base * self.rng.uniform(1 - BACKOFF_JITTER, 1 + BACKOFF_JITTER)
 
     def connected_for(self, seconds: float) -> None:
@@ -100,6 +101,11 @@ async def _attach_once(url: str, secret: str, room: Room) -> tuple[int | None, i
         status = error.response.status_code
         log.warning("switchboard refused attach with HTTP %s", status)
         return None, status, 0.0
+    except InvalidHandshake as error:
+        # Not a WebSocket answer (a proxy error page, garbage): retry with backoff.
+        # Only the type is logged; the raw response may echo request headers.
+        log.warning("switchboard handshake failed: %s", type(error).__name__)
+        return None, None, 0.0
     except ConnectionClosed as error:
         return _close_code(error), None, time.monotonic() - started
     except OSError as error:

@@ -188,3 +188,38 @@ async def test_unauthorized_waits_five_minutes_and_never_logs_secret(
     assert sleep.delays == [UNAUTHORIZED_RETRY, UNAUTHORIZED_RETRY]
     assert len(attempts) == 2
     assert SECRET not in caplog.text
+
+
+def test_backoff_stays_capped_after_very_many_retries() -> None:
+    backoff = Backoff(rng=random.Random(3))
+    delays = [backoff.next_delay() for _ in range(2000)]
+
+    assert all(BACKOFF_CAP * 0.8 <= delay <= BACKOFF_CAP * 1.2 for delay in delays[10:])
+
+
+async def test_malformed_handshake_response_redials_with_backoff() -> None:
+    async def not_websocket(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(b"garbage that is not HTTP\r\n\r\n")
+        await writer.drain()
+        writer.close()
+
+    class StopAfterTwo(RecordingSleep):
+        async def __call__(self, delay: float) -> None:
+            await super().__call__(delay)
+            if len(self.delays) == 2:
+                raise asyncio.CancelledError
+
+    sleep = StopAfterTwo()
+    server = await asyncio.start_server(not_websocket, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    async with server:
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(
+                run_bridge(f"ws://127.0.0.1:{port}/vm/attach", SECRET, FakeRoom(), sleep=sleep),
+                timeout=5,
+            )
+
+    assert len(sleep.delays) == 2
+    assert 0.8 <= sleep.delays[0] <= 1.2
+    assert 1.6 <= sleep.delays[1] <= 2.4
