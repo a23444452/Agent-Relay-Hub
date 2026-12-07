@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Replace __HOME__ with your home folder, then copy to ~/Library/LaunchAgents/. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.agent-relay-hub.bridge</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__HOME__/.local/bin/relay-bridge</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>BRIDGE_ATTACH_URL</key>
+    <string>ws://127.0.0.1:8790/vm/attach</string>
+    <key>BRIDGE_SECRET_FILE</key>
+    <string>__HOME__/.config/openab-sb/computer-relay.secret</string>
+    <key>RELAY_BASE_URL</key>
+    <string>http://127.0.0.1:8790</string>
+    <key>RELAY_ROOM_SECRET_FILE</key>
+    <string>__HOME__/.config/openab-sb/room-relay.secret</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- Restart only after a failure. A clean exit means the switchboard sent 4002
+       (replaced) or 4003 (revoked); restarting then would fight the other bridge. -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/openab-sb/bridge.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/openab-sb/bridge.log</string>
+</dict>
+</plist>
