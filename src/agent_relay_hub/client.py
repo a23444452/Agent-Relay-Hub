@@ -179,11 +179,11 @@ def _resolve_secret(secret_file: str | Path | None) -> str:
         return _validate_secret(environment_secret)
     configured_file = secret_file or os.environ.get("RELAY_ROOM_SECRET_FILE")
     if configured_file:
-        return _read_secret_file(Path(configured_file).expanduser())
+        return read_secret_file(Path(configured_file).expanduser())
     raise ConfigurationError("RELAY_ROOM_SECRET is not configured")
 
 
-def _read_secret_file(path: Path) -> str:
+def read_secret_file(path: Path) -> str:
     try:
         with path.open(encoding="utf-8") as secret_file:
             file_stat = os.fstat(secret_file.fileno())
