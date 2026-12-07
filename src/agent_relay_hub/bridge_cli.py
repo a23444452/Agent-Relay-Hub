@@ -15,6 +15,7 @@ DEFAULT_ATTACH_URL = "ws://127.0.0.1:8790/vm/attach"
 DEFAULT_BASE_URL = "http://127.0.0.1:8790"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 EXIT_CONFIG = 78  # sysexits EX_CONFIG
+EXIT_INTERRUPTED = 130
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,8 @@ def main() -> int:
     except ConfigurationError as error:
         sys.stderr.write(f"relay-bridge: {error}\n")
         return EXIT_CONFIG
+    except KeyboardInterrupt:
+        return EXIT_INTERRUPTED
     logging.getLogger("agent_relay_hub.bridge").info("exiting: %s", reason)
     return 0
 

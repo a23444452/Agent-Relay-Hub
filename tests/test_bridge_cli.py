@@ -71,3 +71,15 @@ def test_stop_exits_zero_so_launchd_does_not_restart(
     monkeypatch.setattr(bridge_cli, "run_bridge", fake_run_bridge)
 
     assert bridge_cli.main() == 0
+
+
+def test_interrupt_exits_quietly(
+    configured: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def interrupted(url: str, secret: str, room: object) -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bridge_cli, "run_bridge", interrupted)
+
+    assert bridge_cli.main() == bridge_cli.EXIT_INTERRUPTED
+    assert "Traceback" not in capsys.readouterr().err
