@@ -87,7 +87,7 @@ openab-sb v0.5.0 的參考架構圖註記寫過：該頁沒有檢查 Grok Bot �
 
 文件沒有寫個人 tailnet 的裝置名稱是否也是 `grokbot-team-`。標未知。
 
-Team Setup Scripts 是另一條路：Enterprise 才有，在每台 Bot 電腦上裝網路客戶端。它不是本題的 plugin／OAuth app。公開 HTTPS 不是唯一出路；tailnet 是文件推薦的私人網路接法。桌面轉送（Route traffic through this computer）不會把私人網路開放給 Bot。
+Team Setup Scripts 是另一條路：Enterprise 才有，在每台 Bot 電腦上裝網路客戶端。它不是本題的 plugin／OAuth app。公開 HTTPS 不是唯一出路；tailnet 是文件推薦的私人網路接法。桌面轉送（Route traffic through this computer）本身不會自動開放私人網路；解析成私人或 VPN 位址的網站預設受阻，但文件保留組織允許的例外。Tailscale 仍是文件推薦的 tailnet 接法。
 
 ### posture
 
@@ -154,8 +154,9 @@ Grok Bot：
 1. 桌面版 Connect apps 加入 Tailscale，完成瀏覽器授權。在 Tailscale admin 的 Machines 看新裝置是使用者擁有還是 tag 擁有，以及有沒有 `custom:grokbot`。不要把裝置全名抄進檔案。
 2. 若是團隊 tailnet：確認 dashboard 上 **Bot computers can reach** 是否存在、預設是否為關。個人 tailnet 沒有這個開關就記下來，不要自己找替代網路路徑。
 3. 在 Bot 電腦的命令列，對一台你擁有的 tailnet 主機的完整 MagicDNS 名稱發 HTTPS，加上 `Authorization: Bearer` 與一個用完即丟的值。在那台主機上看 header 有沒有到。短名與 Tailscale IP 依文件應該失敗，可各試一次。
-4. 用 Add a custom connector、Remote HTTPS，在 HTTP headers 放同一個用完即丟的 Bearer，指到你擁有的 MCP 或只回顯 header 的測試端點。確認對端看到 header 後刪掉這個 connector。
-5. 若方案沒有 custom attribute：先不要加 tag。確認不加 tag 時，這台裝置是否已經能到達擁有者能到達的主機。若要試 tag，先接受文件寫的結果是使用者身分會被移除，並在加完後看裝置 owner 變成 tag。不要把測試用的 policy 貼進 git。
+4. 用 Add a custom connector、Remote HTTPS，在 HTTP headers 放同一個用完即丟的 Bearer，指到只回顯 header 的測試端點。確認對端看到 header 後刪掉這個 connector。這一筆只記錄 header 有沒有送到。
+5. 再用同一個做法連一台真正的 MCP 測試服務，完成 `initialize`、`tools/list`，以及一次沒有副作用的 `tools/call`。這三項的結果與第 4 步的 header 檢查分開記錄。測完刪掉這個 connector。
+6. 若方案沒有 custom attribute：先不要加 tag。確認不加 tag 時，這台裝置是否已經能到達擁有者能到達的主機。若要試 tag，先接受文件寫的結果是使用者身分會被移除，並在加完後看裝置 owner 變成 tag。不要把測試用的 policy 貼進 git。
 
 Muse：
 
