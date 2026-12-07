@@ -64,12 +64,14 @@ class RoomClient:
         self._secret = secret
         state_path = state_file or os.environ.get("RELAY_STATE_FILE")
         self._store = WatermarkStore(state_path or default_state_path(self._room))
-        self._cursor = self._store.load()
+        self._cursor: Cursor | None = None
         self._client = httpx.AsyncClient(transport=transport, timeout=timeout)
         self._fetch_lock = asyncio.Lock()
 
     @property
     def cursor(self) -> Cursor:
+        if self._cursor is None:
+            self._cursor = self._store.load()
         return self._cursor
 
     async def __aenter__(self) -> "RoomClient":
@@ -88,19 +90,23 @@ class RoomClient:
         return _parse_response(response, _PostResponse).id
 
     async def fetch(self, wait: int = 25) -> FetchResult:
-        _validate_wait(wait)
+        """Fetch the next page after the stored watermark, then persist the new one."""
         async with self._fetch_lock:
-            params = {
-                "after": str(self._cursor.after),
-                "epoch": str(self._cursor.epoch),
-                "wait": str(wait),
-            }
-            response = await self._request("GET", params=params)
-            result = _parse_response(response, FetchResult)
-            if result.room != self._room:
-                raise ResponseError("Switchboard returned a response for another room")
-            self._advance_cursor(result)
+            result = await self.fetch_page(self.cursor, wait=wait)
+            cursor = next_cursor(self.cursor, result)
+            self._store.save(cursor)
+            self._cursor = cursor
             return result
+
+    async def fetch_page(self, cursor: Cursor, wait: int = 25) -> FetchResult:
+        """Fetch one page after ``cursor`` without reading or writing the watermark file."""
+        _validate_wait(wait)
+        params = {"after": str(cursor.after), "epoch": str(cursor.epoch), "wait": str(wait)}
+        response = await self._request("GET", params=params)
+        result = _parse_response(response, FetchResult)
+        if result.room != self._room:
+            raise ResponseError("Switchboard returned a response for another room")
+        return result
 
     async def _request(
         self,
@@ -127,14 +133,14 @@ class RoomClient:
         _validate_status(response)
         return response
 
-    def _advance_cursor(self, result: FetchResult) -> None:
-        if result.messages:
-            after = result.messages[-1].id
-        else:
-            after = 0 if result.reset else self._cursor.after
-        cursor = Cursor(after=after, epoch=result.epoch)
-        self._store.save(cursor)
-        self._cursor = cursor
+
+def next_cursor(cursor: Cursor, result: FetchResult) -> Cursor:
+    """The watermark after ``result``: its last id, or the origin of a reset sequence."""
+    if result.messages:
+        after = result.messages[-1].id
+    else:
+        after = 0 if result.reset else cursor.after
+    return Cursor(after=after, epoch=result.epoch)
 
 
 def _setting(value: str | None, environment_name: str) -> str | None:

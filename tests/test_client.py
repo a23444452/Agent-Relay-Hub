@@ -336,3 +336,64 @@ def test_invalid_configuration_is_safe(
         RoomClient(state_file=tmp_path / "state.json", **kwargs)
 
     assert SECRET not in str(caught.value)
+
+
+async def test_fetch_page_uses_given_cursor_and_never_touches_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state_file = tmp_path / "state.json"
+    WatermarkStore(state_file).save(Cursor(after=7, epoch=7))
+    before = state_file.read_bytes()
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=page([12, 13], epoch=99))
+
+    async with make_client(handler, tmp_path, monkeypatch) as client:
+        result = await client.fetch_page(Cursor(after=11, epoch=99), wait=3)
+
+    assert requests[0].url.params["after"] == "11"
+    assert requests[0].url.params["epoch"] == "99"
+    assert requests[0].url.params["wait"] == "3"
+    assert [item.id for item in result.messages] == [12, 13]
+    assert state_file.read_bytes() == before
+    assert client.cursor == Cursor(after=7, epoch=7)
+
+
+async def test_fetch_page_does_not_require_a_readable_state_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+    unreadable = tmp_path / "state.json"
+    unreadable.write_text("not json", encoding="utf-8")
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=page([1]))
+
+    async with RoomClient(
+        base_url=BASE_URL,
+        room="relay",
+        state_file=unreadable,
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = await client.fetch_page(Cursor(), wait=0)
+
+    assert [item.id for item in result.messages] == [1]
+
+
+def test_next_cursor_follows_last_received_id_and_reset_rules() -> None:
+    from agent_relay_hub.client import next_cursor
+    from agent_relay_hub.models import FetchResult
+
+    def result(ids: list[int], *, reset: bool = False) -> FetchResult:
+        return FetchResult.model_validate(page(ids, epoch=50, reset=reset))
+
+    assert next_cursor(Cursor(after=3, epoch=50), result([4, 5])) == Cursor(after=5, epoch=50)
+    assert next_cursor(Cursor(after=3, epoch=50), result([])) == Cursor(after=3, epoch=50)
+    assert next_cursor(Cursor(after=9, epoch=40), result([], reset=True)) == Cursor(
+        after=0, epoch=50
+    )
+    assert next_cursor(Cursor(after=9, epoch=40), result([2], reset=True)) == Cursor(
+        after=2, epoch=50
+    )
