@@ -27,6 +27,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "--cov=agent_relay_hub --cov-report=term-missing --cov-fail-under=80"
 
 [tool.ruff]
