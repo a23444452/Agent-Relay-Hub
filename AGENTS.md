@@ -1,0 +1,54 @@
+# AGENTS.md — 多模型協作規範
+
+本專案由四個 AI 模型在 herdr desktop 中協作開發。每個 agent 開工前請先讀本檔與 `PLAN.md`。
+
+## 角色分工
+
+| 角色 | 模型 | 職責 |
+|---|---|---|
+| Lead（主控／實作） | Claude Code Opus 5.5 | 規劃、拆任務、核心功能與跨檔案重構、整合與 merge |
+| Reviewer（審查／難題） | GPT-6.1-Sol | 審查所有 diff、疑難 debug、架構與演算法第二意見 |
+| Worker（大量工作） | Kimi K3.1 Pro | 讀大型程式碼、補測試、寫文件、機械式遷移、樣板程式碼 |
+| Scout（查證／挑錯） | Grok 4.7 | 查最新套件文件與 issue、快速小修、找 edge case 與安全問題 |
+
+角色依實際表現調整，調整時請同步更新本表。
+
+## 工作流程
+
+1. Lead 讀需求，把任務寫進 `PLAN.md`，標明：任務、負責 agent、分支、介面約定、相依關係。
+2. 彼此獨立的任務平行進行；有相依性的任務依序進行。
+3. 各 agent 只做被指派的任務，不擴大範圍。
+4. 完成後 Reviewer 審查 diff，Lead 處理意見並 merge。
+
+## Git 規則
+
+- 每個 agent 使用獨立 worktree 與分支，命名：`<agent>/<task>`，例如 `kimi/add-auth-tests`。
+- 不得直接 push 到 `main`，一律由 Lead 整合。
+- 提交訊息格式：`<type>: <description>`，type 為 feat、fix、refactor、docs、test、chore、perf、ci。
+- 一個 commit 只做一件事，且單獨通過測試、可單獨 revert。
+
+## 審查規則
+
+- 寫的人不審自己的 code：Lead 的產出由 Reviewer 審，其他 agent 的產出由 Lead 審。
+- 審查重點：正確性、安全性（無寫死金鑰、輸入驗證）、測試覆蓋、是否超出任務範圍。
+- CRITICAL 與 HIGH 問題必須修正才能 merge；MEDIUM 盡量修正。
+
+## 程式碼品質
+
+- 不可變（immutable）：建立新物件，不直接修改既有物件。
+- 函式小於 50 行，檔案小於 800 行，巢狀不超過 4 層。
+- 明確處理錯誤，驗證所有外部輸入。
+- 不留 `console.log`，不寫死設定值。
+- 新功能先寫測試，覆蓋率 80% 以上。
+
+## 協作同步
+
+- `PLAN.md`：任務清單與進度，由 Lead 維護，其他 agent 只更新自己任務的狀態。
+- `STATE.md`：架構決策紀錄（決策、日期、理由、替代方案）。與之矛盾前必須先更新。
+- 遇到阻塞或需要改動他人負責的檔案時，在 `PLAN.md` 留言，不要直接修改。
+
+## 禁止事項
+
+- 不得 force push、不得改寫他人分支的歷史。
+- 不得提交 `.env`、金鑰或憑證。
+- 不得在未被指派的情況下重構或更動無關檔案。
