@@ -19,29 +19,38 @@
 
 ## 安裝步驟
 
-```sh
-# 1. 下載並核對
+在 repo 根目錄、用 `bash` 執行。`set -euo pipefail` 讓任何一步失敗（包含 SHA256 核對）就立刻停止，
+不會在核對失敗後繼續解壓與安裝。
+
+```bash
+set -euo pipefail
+
+# 1. 下載並核對（失敗即停止）
 V=0.5.0; A=darwin-arm64
-gh release download v$V -R openabdev/openab-sb -p "openab-sb-$V-$A.tar.gz" -p SHA256SUMS
-grep "$A" SHA256SUMS | shasum -a 256 -c -
-tar xzf openab-sb-$V-$A.tar.gz
-install -m 0755 openab-sb-$V-$A/openab-sb ~/.local/bin/openab-sb
+DL=$(mktemp -d)
+gh release download "v$V" -R openabdev/openab-sb -D "$DL" \
+  -p "openab-sb-$V-$A.tar.gz" -p SHA256SUMS
+(cd "$DL" && grep -- "-$A.tar.gz" SHA256SUMS | shasum -a 256 -c -)
+tar xzf "$DL/openab-sb-$V-$A.tar.gz" -C "$DL"
+mkdir -p ~/.local/bin
+install -m 0755 "$DL/openab-sb-$V-$A/openab-sb" ~/.local/bin/openab-sb
 
 # 2. 產生密碼：每個 chat_room、computer、client 各一組
 #    secret 寫進各自的 600 檔案；verifier 貼進設定檔的 sha256:REPLACE_ME
 umask 077; mkdir -p ~/.config/openab-sb
-openab-sb gen-secret          # 不要把輸出貼進聊天、issue 或 git
+~/.local/bin/openab-sb gen-secret   # 不要把輸出貼進聊天、issue 或 git
 
 # 3. 設定並檢查
+#    另外把 audit_path 裡的 /Users/YOU 換成你的家目錄
 cp config/openab-sb.toml.example ~/.config/openab-sb/openab-sb.toml
 chmod 600 ~/.config/openab-sb/openab-sb.toml
-openab-sb check -c ~/.config/openab-sb/openab-sb.toml
+~/.local/bin/openab-sb check -c ~/.config/openab-sb/openab-sb.toml
 
 # 4. 常駐
-mkdir -p ~/Library/Logs/openab-sb
+mkdir -p ~/Library/Logs/openab-sb ~/Library/LaunchAgents
 sed "s#__HOME__#$HOME#g" config/launchd/dev.agent-relay-hub.openab-sb.plist.example \
   > ~/Library/LaunchAgents/dev.agent-relay-hub.openab-sb.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.agent-relay-hub.openab-sb.plist
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dev.agent-relay-hub.openab-sb.plist
 ```
 
 openab-sb 要求設定檔至少有一個 `[[computer]]` 與一個 `[[client]]`，所以範本先放好
@@ -49,14 +58,21 @@ openab-sb 要求設定檔至少有一個 `[[computer]]` 與一個 `[[client]]`�
 
 ## 驗證
 
-```sh
-curl -s http://127.0.0.1:8790/healthz                     # 200
-H="Authorization: Bearer $(cat ~/.config/openab-sb/room-relay.secret)"
-curl -s -H "$H" http://127.0.0.1:8790/room/relay          # {"name":"relay",...}
-curl -s -H "$H" -H 'Content-Type: application/json' \
+密碼只經由標準輸入交給 curl（`-H @-`），不放在指令參數裡，避免被 `ps` 等工具看到。
+不要在 `set -x` 下執行。
+
+```bash
+SB=http://127.0.0.1:8790
+SECRET_FILE=~/.config/openab-sb/room-relay.secret
+auth() { printf 'Authorization: Bearer %s\n' "$(cat "$SECRET_FILE")"; }
+
+curl -s "$SB/healthz"                                       # 200
+auth | curl -s -H @- "$SB/room/relay"                       # {"name":"relay",...}
+auth | curl -s -H @- -H 'Content-Type: application/json' \
   -d '{"from":"lead","to":"all","type":"ping","body":"test"}' \
-  http://127.0.0.1:8790/room/relay/messages               # {"id":...}
-curl -s -H "$H" "http://127.0.0.1:8790/room/relay/messages?after=0"
+  "$SB/room/relay/messages"                                 # {"id":...}
+auth | curl -s -H @- "$SB/room/relay/messages?after=0"
+unset -f auth; unset SECRET_FILE
 ```
 
 `/readyz` 在橋接服務連上前回 `503 vm offline`，這是預期的。
