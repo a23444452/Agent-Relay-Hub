@@ -76,10 +76,50 @@ def test_message_is_immutable() -> None:
         message.from_ = "scout"  # type: ignore[misc]
 
 
-def test_room_message_includes_server_id() -> None:
+def test_room_message_accepts_real_server_shape() -> None:
     message = RoomMessage.model_validate(
-        {"id": 42, "from": "muse", "to": "worker", "type": "answer", "body": "done"}
+        {
+            "id": 42,
+            "from": "muse",
+            "to": "worker",
+            "type": "answer",
+            "body": "done",
+            "ts": "2026-12-07T16:04:32.078976+00:00",
+            "future_server_field": {"ignored": True},
+        }
     )
 
     assert message.id == 42
+    assert message.ts == "2026-12-07T16:04:32.078976+00:00"
+    assert message.contract_valid
     assert message.model_dump(by_alias=True)["from"] == "muse"
+
+
+def test_room_message_accepts_and_marks_noncontract_values() -> None:
+    message = RoomMessage.model_validate(
+        {
+            "id": 43,
+            "from": "external-user",
+            "to": "x" * 65,
+            "type": "execute",
+            "body": "untrusted input",
+            "ts": "2026-12-07T16:04:32.078976+00:00",
+        }
+    )
+
+    assert message.from_ == "external-user"
+    assert message.to == "x" * 65
+    assert message.type == "execute"
+    assert not message.contract_valid
+
+
+def test_room_message_still_requires_basic_string_types() -> None:
+    with pytest.raises(ValidationError):
+        RoomMessage.model_validate(
+            {"id": 44, "from": 123, "to": "worker", "type": "answer", "body": "done"}
+        )
+
+
+def test_outgoing_message_still_rejects_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        make_message(ts="2026-12-07T16:04:32.078976+00:00")

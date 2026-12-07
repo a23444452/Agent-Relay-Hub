@@ -43,6 +43,7 @@ class FakeRoomClient:
                         "type": "answer",
                         "ref": "1",
                         "body": "完成",
+                        "ts": "2026-12-07T16:04:32.078976+00:00",
                     }
                 ],
             }
@@ -108,6 +109,7 @@ def test_fetch_outputs_json_lines_and_wait(
         "type": "answer",
         "ref": "1",
         "body": "完成",
+        "ts": "2026-12-07T16:04:32.078976+00:00",
     }
     assert client.waits == [7]
 

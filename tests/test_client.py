@@ -20,6 +20,7 @@ from agent_relay_hub.state import Cursor, WatermarkStore
 
 SECRET = "unit-test-secret"  # noqa: S105
 BASE_URL = "http://switchboard.test"
+TIMESTAMP = "2026-12-07T16:04:32.078976+00:00"
 
 
 def message() -> Message:
@@ -32,6 +33,7 @@ def page(ids: list[int], *, epoch: int = 99, latest: int = 999, reset: bool = Fa
         "latest": latest,
         "epoch": epoch,
         "reset": reset,
+        "future_server_field": "ignored",
         "messages": [
             {
                 "id": message_id,
@@ -39,6 +41,7 @@ def page(ids: list[int], *, epoch: int = 99, latest: int = 999, reset: bool = Fa
                 "to": "worker",
                 "type": "report",
                 "body": f"message {message_id}",
+                "ts": TIMESTAMP,
             }
             for message_id in ids
         ],
@@ -66,7 +69,7 @@ async def test_post_uses_room_route_and_bearer_header(
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
-        return httpx.Response(200, json={"id": 123})
+        return httpx.Response(200, json={"id": 123, "ts": TIMESTAMP, "future": "ignored"})
 
     async with make_client(handler, tmp_path, monkeypatch) as client:
         assert await client.post(message()) == 123
@@ -97,6 +100,33 @@ async def test_fetch_uses_stored_cursor_and_advances_to_last_received_id(
     assert dict(requests[0].url.params) == {"after": "41", "epoch": "99", "wait": "25"}
     assert [item.id for item in result.messages] == [42, 43]
     assert WatermarkStore(state_path).load() == Cursor(after=43, epoch=99)
+
+
+async def test_noncontract_message_does_not_block_watermark(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = page([42], latest=43)
+    payload["messages"].append(
+        {
+            "id": 43,
+            "from": "external-user",
+            "to": "x" * 65,
+            "type": "execute",
+            "body": "untrusted input",
+            "ts": TIMESTAMP,
+        }
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    async with make_client(handler, tmp_path, monkeypatch) as client:
+        result = await client.fetch(wait=0)
+
+        assert len(result.messages) == 2
+        assert result.messages[-1].contract_valid is False
+        assert client.cursor == Cursor(after=43, epoch=99)
+        assert WatermarkStore(tmp_path / "state.json").load() == Cursor(after=43, epoch=99)
 
 
 async def test_empty_page_keeps_watermark_but_updates_epoch(
