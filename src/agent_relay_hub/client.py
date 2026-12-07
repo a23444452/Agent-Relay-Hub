@@ -42,7 +42,7 @@ class RoomConnectionError(RoomClientError):
 
 
 class _PostResponse(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    model_config = ConfigDict(frozen=True, extra="ignore", strict=True)
 
     id: int = Field(ge=0, le=MAX_ID)
 
