@@ -133,11 +133,17 @@ launchctl kill HUP "gui/$(id -u)/dev.agent-relay-hub.openab-sb"
 改成 `lead,reviewer,worker,scout`，再重啟 notify：
 
 ```bash
-launchctl kickstart -k "gui/$(id -u)/dev.agent-relay-hub.notify"
+launchctl bootout "gui/$(id -u)/dev.agent-relay-hub.notify"
+launchctl bootstrap "gui/$(id -u)" \
+  ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist
+plutil -extract EnvironmentVariables.RELAY_NOTIFY_ROLES raw \
+  ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist  # 預期 lead,reviewer,worker,scout
+launchctl print "gui/$(id -u)/dev.agent-relay-hub.notify"
 ```
 
-這只重啟 notify，不重啟 switchboard。四個角色的待送摘要各自保存與清除；重啟後會先補送
-尚未成功送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> [--name <name>] <program> [args...]`，
+`kickstart` 不會重新讀取修改後的 plist，所以這裡必須先 `bootout` 再 `bootstrap`。這只重啟
+notify，不需重啟 switchboard。四個角色的待送摘要各自保存與清除；重啟後會先補送尚未成功
+送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> [--name <name>] <program> [args...]`，
 各自帶入正確的 `RELAY_ROLE` 與 `relay-role` 標籤。
 
 各角色都用 `herdr-agent` 啟動，讓 `relay-token-exec` 先完成 token 驗證：
