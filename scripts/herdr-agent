@@ -1,0 +1,47 @@
+#!/usr/bin/env -S python3 -I
+
+import re
+import secrets
+import subprocess
+import sys
+from collections.abc import Sequence
+
+ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if len(arguments) < 2 or not arguments[1]:
+        return _error("usage: herdr-agent <role> <program> [args...]")
+    role = arguments[0]
+    if role not in ALLOWED_ROLES:
+        return _error("role must be one of: lead, reviewer, worker, scout")
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", arguments[1]):
+        return _error("program must not be a NAME=value environment assignment")
+    command = [
+        "hc",
+        "run",
+        "--bg",
+        "--name",
+        f"{role}-{secrets.token_hex(3)}",
+        "--label",
+        f"relay-role={role}",
+        "--",
+        "env",
+        f"RELAY_ROLE={role}",
+        *arguments[1:],
+    ]
+    try:
+        result = subprocess.run(command, check=False)  # noqa: S603
+    except OSError:
+        return _error("could not start hc")
+    return result.returncode
+
+
+def _error(message: str) -> int:
+    sys.stderr.write(f"herdr-agent: {message}\n")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

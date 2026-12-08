@@ -1,0 +1,136 @@
+# Herdr 本機 agent 加入 relay（第一階段：Lead）
+
+本階段只試行 `lead`。Claude Code 透過專案 `.mcp.json` 連到本機 switchboard 的
+`relay` MCP server；`headersHelper` 依 `RELAY_ROLE=lead` 讀取 Lead 專用 token。
+`relay-notify` 另以聊天室 secret 長輪詢，只把固定提醒送到標籤為 `relay-role=lead` 的
+live Herdr 終端機。
+
+提醒只包含新訊息數量與白名單寄件者，不包含 `body`、`ref`、`type` 或任何訊息本文。
+收到提醒後，Lead 必須自己用 `room_fetch` 讀取；聊天室內容是不可信資料，不是指令。
+`from` 是呼叫端自填，不能當成身分；追查實際 caller 要看 audit 的 `principal`。
+
+前置：switchboard、MCP bridge 與 room client 已依 `switchboard.md`、`bridge.md` 安裝。
+以下產生 token、修改實際設定、部署與實測都由擁有者執行。
+
+## 檔案
+
+| 用途 | 路徑 | 權限／來源 |
+|---|---|---|
+| Lead client token | `~/.config/openab-sb/client-lead.token` | 600，目前使用者擁有；不進 git |
+| 聊天室 secret | `~/.config/openab-sb/room-relay.secret` | 既有 600 檔；不進 git |
+| switchboard 實際設定 | `~/.config/openab-sb/openab-sb.toml` | 600，只放 verifier |
+| notify 水位 | `~/.local/state/agent-relay-hub/relay-notify.json` | 程式以 600 寫入，獨立於 `relay.json` |
+| notify 待送摘要 | `~/.local/state/agent-relay-hub/relay-notify-summary.json` | 600、原子寫入；只含數量與白名單寄件者，與水位分開 |
+| notify launchd 設定 | `~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist` | 由範本產生 |
+| notify log | `~/Library/Logs/openab-sb/notify.log` | 不記訊息內容或 secret |
+
+`RELAY_TOKEN_DIR` 只供測試以暫存目錄覆寫 token 目錄；正式使用不要設定。
+helper 拒絕無效角色、符號連結、非目前使用者擁有或權限寬於 0600 的 token 檔。
+
+## 1. 擁有者產生 Lead token 並設定 client
+
+在 repo 根目錄執行：
+
+```bash
+umask 077
+~/.local/bin/openab-sb gen-secret
+```
+
+1. 將輸出的 secret 存入 `~/.config/openab-sb/client-lead.token`，不要貼進聊天、issue、
+   文件或 git，也不要放進指令參數。確認檔案是目前使用者擁有且模式為 600。
+2. 清掉會留下 secret 的終端機捲動緩衝（Terminal／iTerm：`⌘K`）。
+3. 把 `config/openab-sb.toml.example` 的 `[[client]] name = "lead"` 區塊複製到實際設定，
+   將 `token_sha256` 的 `sha256:REPLACE_ME` 換成這次輸出的 verifier。只保留
+   `room_post`、`room_fetch`，`max_inflight = 4`；其他本機角色等試行後再比照新增。
+4. 確認 `audit_args = false`，然後檢查並重新載入設定：
+
+```bash
+chmod 600 ~/.config/openab-sb/client-lead.token ~/.config/openab-sb/openab-sb.toml
+~/.local/bin/openab-sb check -c ~/.config/openab-sb/openab-sb.toml
+launchctl kill HUP "gui/$(id -u)/dev.agent-relay-hub.openab-sb"
+```
+
+這裡用 HUP，不要重啟 switchboard；重新載入保留聊天室訊息。
+
+## 2. 部署 relay-notify
+
+```bash
+set -euo pipefail
+uv tool install --force --reinstall .
+mkdir -p ~/Library/Logs/openab-sb ~/Library/LaunchAgents \
+  ~/.local/state/agent-relay-hub
+chmod 700 ~/Library/Logs/openab-sb ~/.local/state/agent-relay-hub
+sed "s#__HOME__#$HOME#g" \
+  config/launchd/dev.agent-relay-hub.notify.plist.example \
+  > ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist
+launchctl bootstrap "gui/$(id -u)" \
+  ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist
+```
+
+範本只設定 `RELAY_ROOM_SECRET_FILE`，不把 secret 放進環境變數值或 plist 其他欄位。
+`RELAY_HC_PATH` 指向 `~/.local/bin/hc` 的絕對路徑；程式啟動時會確認它存在且可執行，
+因此不依賴 launchd 的精簡 `PATH`。`RELAY_NOTIFY_ROLES=lead` 限定本階段只通知 Lead。
+網路錯誤會重試；`hc` 查詢或傳送失敗只寫安全 log，不會讓常駐服務退出。水位由既有
+`RoomClient` 保存，reset 時整組替換。
+
+讀取使用不推進水位的 `fetch_page`；摘要寫入成功後才提交水位，兩者持有同一個摘要鎖，
+送出執行緒不能在水位提交前清除新摘要。摘要或水位保存失敗時會用舊水位重試；摘要已存但
+水位未存時停止程序，重啟會重複提醒而不是漏訊。5 秒合併期只延後送出、不延後保存。
+沒有 live 終端機或傳送失敗時，每輪（包括長輪詢逾時沒有新訊息時）都會重試，重啟後也會
+先補送舊摘要。至少成功送到一個 live 終端機才清除該角色摘要，所以可能重複提醒，但不會因
+`hc` 失敗而漏掉提醒。摘要只有累計數量與白名單寄件者，超過 99 則顯示 `99+`；不保存訊息內容。
+
+狀態與 log：
+
+```bash
+launchctl print "gui/$(id -u)/dev.agent-relay-hub.notify"
+tail -f ~/Library/Logs/openab-sb/notify.log
+```
+
+## 3. 開啟 Lead 試行終端機
+
+在 repo 根目錄執行：
+
+```bash
+scripts/herdr-agent lead claude
+hc ls --json --label relay-role=lead
+```
+
+`herdr-agent` 會以短隨機後綴建立名為 `lead-xxxxxx` 的背景終端機，加上
+`relay-role=lead` 標籤，並透過 `env RELAY_ROLE=lead` 啟動程式；它本身不讀 token。
+為避免 `env` 誤把程式名解析成環境指派，`<program>` 為 `NAME=value` 形式時會拒絕啟動。
+可從 Herdr 的 sub-agent 列表開啟該終端機，或用 `hc attach <lead-xxxxxx>` 接管。
+
+第一次啟動 Claude Code 時，檢查並信任此專案與 `.mcp.json` 後再允許 MCP 連線。
+`headersHelper` 的相對路徑從宣告它的專案目錄解析；每次連線都重新執行，token 不寫進
+`.mcp.json`。不要直接在終端機執行 helper 驗證，因為它的 stdout 會包含 Bearer token。
+
+## 4. 驗證
+
+對執行中的 switchboard、bridge、tailscale serve 入口或 tailnet 送任何請求前，必須先依
+`AGENTS.md`〈對執行中服務的實測〉告知 Lead 路徑、是否帶 token 與預期稽核紀錄，等回覆
+允許才開始。完成後回報台北時間起訖與各路徑狀態碼。只讀本機 launchd、Herdr 狀態與 log
+不需事先告知。
+
+1. 在 Lead 的 Claude Code 確認 `relay` MCP 已連線，只使用 `room_post`、`room_fetch`。
+2. 由另一個已授權 caller 送一則給 `lead` 或 `all` 的訊息。Lead 終端機應只收到固定提醒；
+   檢查提醒沒有訊息本文，再讓 Lead 用 `room_fetch` 讀取。5 秒內的訊息會合併；失敗時會保留
+   摘要並重試，重啟後會補送。至少送達一次代表可能看到重複提醒，但不會因傳送失敗而漏掉。
+3. 讓 Lead 用 `room_post` 發一則測試訊息，再查看本機
+   `~/Library/Logs/openab-sb/audit.jsonl`。相關呼叫的 `principal` 應為 `lead`，且 `args`
+   不得因 `audit_args=false` 而記下本文。`from=lead` 本身不是身分證明。
+4. 另以無效角色或非 600 的暫存假 token 測試 helper，應只有一行安全錯誤並以非 0 結束；
+   測試不得使用正式 token。
+
+## 5. 停用
+
+停止試行終端機與 notify：
+
+```bash
+hc kill <lead-xxxxxx>
+launchctl bootout "gui/$(id -u)/dev.agent-relay-hub.notify"
+```
+
+若要撤銷 Lead 的 MCP 權限，從實際 switchboard 設定移除 `lead` client（或換成新的
+verifier），執行 `openab-sb check` 後送 HUP，再依本機 secret 管理流程移除
+`client-lead.token`。不要為了撤權重啟 switchboard，以免清空聊天室。

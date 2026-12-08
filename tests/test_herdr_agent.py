@@ -1,0 +1,155 @@
+import importlib.machinery
+import importlib.util
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+LAUNCHER = ROOT / "scripts" / "herdr-agent"
+
+
+def load_launcher():
+    loader = importlib.machinery.SourceFileLoader("herdr_agent", str(LAUNCHER))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def test_launcher_is_executable() -> None:
+    assert stat.S_IMODE(LAUNCHER.stat().st_mode) & stat.S_IXUSR
+
+
+def test_herdr_agent_builds_background_labeled_command(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+    kwargs_seen: list[dict[str, object]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        kwargs_seen.append(kwargs)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+    monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "a1b2c3")
+
+    result = launcher.main(["worker", "kimi", "--verbose"])
+
+    assert result == 0
+    assert calls == [
+        [
+            "hc",
+            "run",
+            "--bg",
+            "--name",
+            "worker-a1b2c3",
+            "--label",
+            "relay-role=worker",
+            "--",
+            "env",
+            "RELAY_ROLE=worker",
+            "kimi",
+            "--verbose",
+        ]
+    ]
+    assert all(not kwargs.get("shell", False) for kwargs in kwargs_seen)
+
+
+@pytest.mark.parametrize("role", ["lead", "reviewer", "worker", "scout"])
+def test_every_local_role_sets_matching_role_environment(
+    role: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+    monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "abc123")
+
+    assert launcher.main([role, "agent"]) == 0
+    assert calls[0][-2:] == [f"RELAY_ROLE={role}", "agent"]
+    assert f"relay-role={role}" in calls[0]
+    assert calls[0][4].startswith(f"{role}-")
+
+
+@pytest.mark.parametrize("role", ["", "all", "muse", "Lead", "bogus-role"])
+def test_invalid_role_is_rejected_before_calling_hc(
+    role: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main([role, "agent"]) != 0
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+@pytest.mark.parametrize("argv", [[], ["lead"], ["lead", ""]])
+def test_missing_program_is_rejected_before_calling_hc(
+    argv: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(argv) != 0
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+@pytest.mark.parametrize("program", ["RELAY_ROLE=worker", "FOO=bar", "_PRIVATE=1", "A1=x"])
+def test_program_that_looks_like_env_assignment_is_rejected(
+    program: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(["lead", program]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert program not in captured.err
+
+
+def test_hc_exit_code_is_propagated(monkeypatch: pytest.MonkeyPatch) -> None:
+    launcher = load_launcher()
+    monkeypatch.setattr(
+        launcher.subprocess,
+        "run",
+        lambda argv, **kwargs: subprocess.CompletedProcess(argv, 23),
+    )
+
+    assert launcher.main(["lead", "claude"]) == 23
+
+
+def test_hc_start_failure_has_one_safe_error_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def fail(argv: list[str], **kwargs: object) -> None:
+        raise OSError("local fake failure")
+
+    monkeypatch.setattr(launcher.subprocess, "run", fail)
+
+    assert launcher.main(["lead", "claude"]) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    assert "local fake failure" not in captured.err

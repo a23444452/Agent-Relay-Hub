@@ -95,10 +95,14 @@ class RoomClient:
         """Fetch the next page after the stored watermark, then persist the new one."""
         async with self._fetch_lock:
             result = await self.fetch_page(self.cursor, wait=wait)
-            cursor = next_cursor(self.cursor, result)
-            self._store.save(cursor)
-            self._cursor = cursor
-            return result
+            return self.commit_fetch(result)
+
+    def commit_fetch(self, result: FetchResult) -> FetchResult:
+        """Persist the watermark for a page fetched with ``fetch_page``."""
+        cursor = next_cursor(self.cursor, result)
+        self._store.save(cursor)
+        self._cursor = cursor
+        return result
 
     async def fetch_page(self, cursor: Cursor, wait: int = 25) -> FetchResult:
         """Fetch one page after ``cursor`` without reading or writing the watermark file."""
