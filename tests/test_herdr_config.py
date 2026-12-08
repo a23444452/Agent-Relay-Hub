@@ -2,15 +2,18 @@ import plistlib
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_lead_client_has_only_room_tools_and_inflight_limit() -> None:
+@pytest.mark.parametrize("role", ["lead", "reviewer", "worker", "scout"])
+def test_local_clients_have_only_room_tools_and_inflight_limit(role: str) -> None:
     config = tomllib.loads((ROOT / "config" / "openab-sb.toml.example").read_text())
 
-    lead = next(client for client in config["client"] if client["name"] == "lead")
-    assert lead == {
-        "name": "lead",
+    client = next(client for client in config["client"] if client["name"] == role)
+    assert client == {
+        "name": role,
         "token_sha256": "sha256:REPLACE_ME",
         "computers": {"relay": ["room_post", "room_fetch"]},
         "max_inflight": 4,
