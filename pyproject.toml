@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 relay = "agent_relay_hub.cli:main"
 relay-bridge = "agent_relay_hub.bridge_cli:main"
+relay-notify = "agent_relay_hub.notify:main"
 
 [build-system]
 requires = ["uv_build>=0.9.28,<0.10.0"]
