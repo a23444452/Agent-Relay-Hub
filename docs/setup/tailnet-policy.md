@@ -298,9 +298,20 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
   它們。確認那是你要的。
 
 **替保留下來的規則補測試。** 範例的 `tests` 只證明範例裡的規則。每保留一條既有規則（尤其是自帶
-`srcPosture`、或來源是 `*`、IP、網段的規則），就在 `tests` 加一個案例：帶 bot 的屬性
-（`{"custom:grokbot": true}`、`{"custom:muse": true}`），對那條規則的目的地預期 `deny`。這樣日後
-有人改壞那條規則，儲存時就會失敗。
+`srcPosture`、或來源是 `*`、IP、網段的規則），就替它補一組成對的案例：
+
+1. **對照組（accept）**：`src` 用符合那條規則來源的身分；`srcPostureAttrs` 填滿那條規則 posture
+   要求的所有屬性（例如 `node:os`、`node:tsVersion`），再加上 `"custom:human": true`；`proto` 與
+   目的地、連接埠都用那條規則實際放行的值。預期 `accept`，證明這組屬性確實命中這條規則。
+2. **bot 組（deny）**：同一個 `src`、同一組 posture 屬性、同樣的協定與目的地，只把
+   `"custom:human": true` 換成 `"custom:grokbot": true`（或 `"custom:muse": true`）。預期 `deny`。
+
+只帶 bot 屬性、不填其他 posture 屬性的案例，可能因為根本不符合那條規則而通過，證明不了任何事。
+目的地不要選 switchboard 的 `tcp:443`：bot 本來就該連得到它，對它寫 `deny` 會失敗。來源是分享節點
+的規則，`src` 要改用符合那個來源的值另寫一組；posture 對分享節點不生效，這種規則能不能擋住 bot，
+只能靠來源本身不包含 bot 的裝置。
+
+這樣日後有人拿掉那條規則的 `custom:human` 條件，bot 組就會變成 `accept`，儲存時失敗。
 
 改完按 **Save**。Tailscale 會先檢查語法並執行所有 `tests` 與 `sshTests`，任一失敗就不會套用，
 現有 policy 維持原狀。常見的失敗：
