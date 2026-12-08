@@ -129,9 +129,9 @@ def test_invalid_notify_roles_are_rejected(
 
 
 def test_roles_are_comma_separated_and_deduplicated(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead, worker,lead")
+    monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead,reviewer,worker,scout,lead")
 
-    assert load_settings().roles == ("lead", "worker")
+    assert load_settings().roles == ("lead", "reviewer", "worker", "scout")
 
 
 def test_settings_use_absolute_executable_hc_path(

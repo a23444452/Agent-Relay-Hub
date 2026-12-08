@@ -1,0 +1,52 @@
+#!/usr/bin/env -S python3 -I
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+
+def _load_token_validation():
+    try:
+        path = Path(__file__).resolve().with_name("relay_token_file.py")
+        spec = importlib.util.spec_from_file_location("_relay_token_validation", path)
+        if spec is None or spec.loader is None:
+            return None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception:
+        return None
+    return module
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if not arguments or not arguments[0]:
+        return _error("usage: relay-token-exec <program> [args...]")
+    token_validation = _load_token_validation()
+    if token_validation is None:
+        return _error("could not load token validation")
+    try:
+        token = token_validation.read_role_token(os.environ.get("RELAY_ROLE"))
+    except token_validation.TokenError as error:
+        return _error(str(error))
+    except Exception:
+        return _error("could not read a valid token for the selected role")
+    os.environ["RELAY_AGENT_TOKEN"] = token
+    try:
+        os.execvp(arguments[0], arguments)  # noqa: S606
+    except OSError:
+        return _error("could not start the requested program")
+    return 0
+
+
+def _error(message: str) -> int:
+    sys.stderr.write(f"relay-token-exec: {message}\n")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

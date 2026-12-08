@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "relay": {
+      "url": "http://127.0.0.1:8790/mcp/relay",
+      "bearerTokenEnvVar": "RELAY_AGENT_TOKEN",
+      "enabledTools": ["room_post", "room_fetch"]
+    }
+  }
+}

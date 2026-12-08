@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "scripts" / "herdr-agent"
+TOKEN_EXEC = ROOT / "scripts" / "relay-token-exec"
 
 
 def load_launcher():
@@ -46,6 +47,7 @@ def test_herdr_agent_builds_background_labeled_command(
             "hc",
             "run",
             "--bg",
+            "--no-parent",
             "--name",
             "worker-a1b2c3",
             "--label",
@@ -53,6 +55,7 @@ def test_herdr_agent_builds_background_labeled_command(
             "--",
             "env",
             "RELAY_ROLE=worker",
+            str(TOKEN_EXEC),
             "kimi",
             "--verbose",
         ]
@@ -75,9 +78,9 @@ def test_every_local_role_sets_matching_role_environment(
     monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "abc123")
 
     assert launcher.main([role, "agent"]) == 0
-    assert calls[0][-2:] == [f"RELAY_ROLE={role}", "agent"]
+    assert calls[0][-3:] == [f"RELAY_ROLE={role}", str(TOKEN_EXEC), "agent"]
     assert f"relay-role={role}" in calls[0]
-    assert calls[0][4].startswith(f"{role}-")
+    assert calls[0][5].startswith(f"{role}-")
 
 
 @pytest.mark.parametrize("role", ["", "all", "muse", "Lead", "bogus-role"])
@@ -153,3 +156,121 @@ def test_hc_start_failure_has_one_safe_error_line(
     assert captured.out == ""
     assert len(captured.err.splitlines()) == 1
     assert "local fake failure" not in captured.err
+
+
+@pytest.mark.parametrize("name", ["lead-opt", "a" * 32])
+def test_custom_terminal_name_option_before_program(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+
+    assert launcher.main(["lead", "--name", name, "claude", "--verbose"]) == 0
+    command = calls[0]
+    assert "--no-parent" in command
+    assert command[5] == name
+    env_index = command.index("env")
+    assert command[env_index + 1 :] == [
+        "RELAY_ROLE=lead",
+        str(TOKEN_EXEC),
+        "claude",
+        "--verbose",
+    ]
+
+
+def test_program_arguments_including_name_are_forwarded_verbatim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+    monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "abc123")
+
+    assert launcher.main(["reviewer", "codex", "resume", "x", "--name", "child"]) == 0
+    command = calls[0]
+    assert command[5] == "reviewer-abc123"
+    env_index = command.index("env")
+    assert command[env_index + 1 :] == [
+        "RELAY_ROLE=reviewer",
+        str(TOKEN_EXEC),
+        "codex",
+        "resume",
+        "x",
+        "--name",
+        "child",
+    ]
+
+
+@pytest.mark.parametrize("name", ["", "Lead", "bad.name", "bad/name", "with space", "a" * 33])
+def test_invalid_custom_terminal_name_is_rejected(
+    name: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(["lead", "--name", name, "claude"]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    if name:
+        assert name not in captured.err
+
+
+@pytest.mark.parametrize("argv", [["lead", "--name"], ["lead", "--name", "only-name"]])
+def test_name_option_without_program_is_rejected(
+    argv: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(argv) != 0
+    assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+@pytest.mark.parametrize("role", ["lead", "reviewer", "worker"])
+def test_grok_is_rejected_for_non_scout_roles(
+    role: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main([role, "/opt/homebrew/bin/grok"]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert "scout" in captured.err
+
+
+def test_scout_can_launch_grok_by_absolute_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+
+    assert launcher.main(["scout", "/opt/homebrew/bin/grok"]) == 0
+    assert calls[0][-3:] == ["RELAY_ROLE=scout", str(TOKEN_EXEC), "/opt/homebrew/bin/grok"]

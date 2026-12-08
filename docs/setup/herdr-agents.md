@@ -1,4 +1,4 @@
-# Herdr 本機 agent 加入 relay（第一階段：Lead）
+# Herdr 本機 agent 加入 relay
 
 本階段只試行 `lead`。Claude Code 透過專案 `.mcp.json` 連到本機 switchboard 的
 `relay` MCP server；`headersHelper` 依 `RELAY_ROLE=lead` 讀取 Lead 專用 token。
@@ -16,7 +16,7 @@ live Herdr 終端機。
 
 | 用途 | 路徑 | 權限／來源 |
 |---|---|---|
-| Lead client token | `~/.config/openab-sb/client-lead.token` | 600，目前使用者擁有；不進 git |
+| 各角色 client token | `~/.config/openab-sb/client-<role>.token` | 600，目前使用者擁有；不進 git |
 | 聊天室 secret | `~/.config/openab-sb/room-relay.secret` | 既有 600 檔；不進 git |
 | switchboard 實際設定 | `~/.config/openab-sb/openab-sb.toml` | 600，只放 verifier |
 | notify 水位 | `~/.local/state/agent-relay-hub/relay-notify.json` | 程式以 600 寫入，獨立於 `relay.json` |
@@ -93,19 +93,102 @@ tail -f ~/Library/Logs/openab-sb/notify.log
 
 ```bash
 scripts/herdr-agent lead claude
+# 自訂名稱：--name 必須放在程式名前（1–32 字，限 a-z、0-9、-、_）
+scripts/herdr-agent lead --name lead-main claude --verbose
 hc ls --json --label relay-role=lead
 ```
 
-`herdr-agent` 會以短隨機後綴建立名為 `lead-xxxxxx` 的背景終端機，加上
-`relay-role=lead` 標籤，並透過 `env RELAY_ROLE=lead` 啟動程式；它本身不讀 token。
-為避免 `env` 誤把程式名解析成環境指派，`<program>` 為 `NAME=value` 形式時會拒絕啟動。
-可從 Herdr 的 sub-agent 列表開啟該終端機，或用 `hc attach <lead-xxxxxx>` 接管。
+`herdr-agent` 未指定名稱時會以短隨機後綴建立 `lead-xxxxxx`，加上 `relay-role=lead`
+標籤。程式名稱之後的參數全部原樣傳給子程式，包括位置參數與子程式自己的 `--name`。
+所有角色都經由 repo 內 `relay-token-exec` 的絕對路徑啟動；該 wrapper 驗證角色 token、
+設定 `RELAY_AGENT_TOKEN` 後才 exec 程式，token 不進 argv。`hc run --no-parent` 讓角色終端機
+成為獨立工作階段，不會隨呼叫端結束而被關閉。為避免 `env` 誤把程式名解析成環境指派，
+`<program>` 為 `NAME=value` 形式時會拒絕啟動；`grok` 只能以 `scout` 角色啟動。可從 Herdr 的
+終端機列表開啟，或用 `hc attach <lead-xxxxxx>` 接管。
 
 第一次啟動 Claude Code 時，檢查並信任此專案與 `.mcp.json` 後再允許 MCP 連線。
 `headersHelper` 的相對路徑從宣告它的專案目錄解析；每次連線都重新執行，token 不寫進
 `.mcp.json`。不要直接在終端機執行 helper 驗證，因為它的 stdout 會包含 Bearer token。
 
-## 4. 驗證
+## 4. 加入其他角色
+
+`reviewer`、`worker`、`scout` 使用各自的 token，不共用 Lead token。擁有者對每個角色各做一次
+以下步驟：
+
+1. 執行 `umask 077; ~/.local/bin/openab-sb gen-secret`，將 secret 存入
+   `~/.config/openab-sb/client-<role>.token`，確認目前使用者擁有且模式為 600，並以 `⌘K`
+   清除留下 secret 的終端機捲動緩衝。
+2. 從 `config/openab-sb.toml.example` 複製該角色的 `[[client]]` 區塊到實際設定，將
+   `token_sha256` 換成該角色這次的 verifier。每個角色仍只允許 `room_post`、`room_fetch`，
+   `max_inflight = 4`。
+3. 全部角色設定好後執行 `openab-sb check`，再對 switchboard 送 HUP：
+
+```bash
+chmod 600 ~/.config/openab-sb/client-*.token ~/.config/openab-sb/openab-sb.toml
+~/.local/bin/openab-sb check -c ~/.config/openab-sb/openab-sb.toml
+launchctl kill HUP "gui/$(id -u)/dev.agent-relay-hub.openab-sb"
+```
+
+編輯 `~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist`，把 `RELAY_NOTIFY_ROLES`
+改成 `lead,reviewer,worker,scout`，再重啟 notify：
+
+```bash
+launchctl bootout "gui/$(id -u)/dev.agent-relay-hub.notify"
+launchctl bootstrap "gui/$(id -u)" \
+  ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist
+plutil -extract EnvironmentVariables.RELAY_NOTIFY_ROLES raw \
+  ~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist  # 預期 lead,reviewer,worker,scout
+launchctl print "gui/$(id -u)/dev.agent-relay-hub.notify"
+```
+
+`kickstart` 不會重新讀取修改後的 plist，所以這裡必須先 `bootout` 再 `bootstrap`。這只重啟
+notify，不需重啟 switchboard。四個角色的待送摘要各自保存與清除；重啟後會先補送尚未成功
+送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> [--name <name>] <program> [args...]`，
+各自帶入正確的 `RELAY_ROLE` 與 `relay-role` 標籤。
+
+各角色都用 `herdr-agent` 啟動，讓 `relay-token-exec` 先完成 token 驗證：
+
+```bash
+scripts/herdr-agent reviewer --name reviewer-relay codex
+scripts/herdr-agent worker --name worker-relay kimi
+scripts/herdr-agent scout --name scout-relay grok
+```
+
+### Codex（reviewer）
+
+專案 `.codex/config.toml` 的 `[mcp_servers.relay]` 使用 `bearer_token_env_var` 與
+`enabled_tools = ["room_post", "room_fetch"]`，沒有 `http_headers_helper`。Codex 必須信任
+此專案才會載入專案設定；核准模式沿用現有政策，不把未查證的預設值當成保證。
+`bearer_token_env_var` 已設定但環境變數為空時，Codex 是否仍會不帶認證連線尚未證實，所以
+**只能透過 `herdr-agent`／`relay-token-exec` 啟動**，缺 token 時就不啟動程式。
+
+### Kimi（worker）
+
+專案 `.kimi-code/mcp.json` 以完整同名 `relay` 項目蓋過根目錄 `.mcp.json`，使用
+`bearerTokenEnvVar` 與 `enabledTools`。變數未設定或為空時會在連線前失敗，屬 fail closed。
+信任工作區後要建立新 session 才會載入設定；不要使用 `--yolo` 或 `--auto`，未命中權限規則的
+MCP 呼叫才會維持詢問。
+
+### Grok（scout）
+
+專案 `.grok/config.toml` 以完整同名 `relay` 項目蓋過 `.mcp.json`，使用
+`bearer_token_file = "~/.config/openab-sb/client-scout.token"`；檔案缺失時請求失敗，不會改送
+無 Bearer 請求。另以 `[disabled_mcp_tools]` 關閉 `vm_status`，但不新增 `[permission] ask`，
+維持擁有者允許讀取與回覆的規則。Grok 沒有正向工具允許清單，這個拒絕清單不是未來新工具的
+封閉政策。**在此 repo 開的任何 Grok session 都會以 scout 身分連線**，不限於 `herdr-agent`
+啟動的 session；`herdr-agent` 也會拒絕以其他角色啟動 `grok`。
+
+### Claude（lead）與 token 風險
+
+根目錄 `.mcp.json` 的 Claude 設定維持不變，仍由 `headersHelper` 依 `RELAY_ROLE` 讀取 Lead
+token；`relay-token-exec` 額外設定的環境變數不影響這條路徑。
+
+Codex 與 Kimi 的 token 會存在 agent 行程環境中，同使用者的程序（例如 `ps eww`）與 agent
+自己都讀得到。各 agent 本來就有 shell，也能直接讀取自己的 token 檔；這不是沙箱邊界，
+仍需靠 `AGENTS.md` 的操作規則與 switchboard 稽核紀錄約束。token 不寫進設定檔或 argv，
+switchboard 端每個 client 仍只允許 `room_post`、`room_fetch`。
+
+## 5. 驗證
 
 對執行中的 switchboard、bridge、tailscale serve 入口或 tailnet 送任何請求前，必須先依
 `AGENTS.md`〈對執行中服務的實測〉告知 Lead 路徑、是否帶 token 與預期稽核紀錄，等回覆
@@ -122,7 +205,7 @@ hc ls --json --label relay-role=lead
 4. 另以無效角色或非 600 的暫存假 token 測試 helper，應只有一行安全錯誤並以非 0 結束；
    測試不得使用正式 token。
 
-## 5. 停用
+## 6. 停用
 
 停止試行終端機與 notify：
 
