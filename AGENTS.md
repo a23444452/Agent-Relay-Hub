@@ -59,6 +59,20 @@
 - 回報只是通知，不是授權：Lead 收到後仍會自己檢查 diff 與狀態，再決定合併或退回。
 - 回報內容不得含 token、secret 或私人主機名稱。
 
+## 對執行中服務的實測
+
+正在運作的 switchboard、relay-bridge、`tailscale serve` 入口與 tailnet 屬於擁有者的線上環境。對它們送出
+任何請求（包含不帶 token 的探測、`curl`、連接埠掃描）之前：
+
+1. 先用 `hc send` 告知 Lead：要打哪些路徑、會不會帶 token、預計留下哪些稽核紀錄（例如
+   `client_auth_fail`）。Lead 轉告擁有者並回覆可以開始後，才能動手。
+2. 做完立刻回報實際的開始與結束時間（台北時間），以及打了哪些路徑、各回什麼狀態碼。
+3. 報告或 commit 裡記下同樣的時間範圍，讓擁有者能把稽核紀錄與這次實測對上。
+
+只讀本機狀態（`lsof`、`ls -l`、`launchctl print`、讀 log）不用事先告知，但仍不得讀
+`~/.config/openab-sb/` 底下的 secret、token 與設定內容。重啟服務、改設定或送出帶 token 的請求不在此限，
+一律要擁有者明確同意。
+
 ## 禁止事項
 
 - 不得 force push、不得改寫他人分支的歷史。
