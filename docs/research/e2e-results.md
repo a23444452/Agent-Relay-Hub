@@ -80,9 +80,10 @@ relay-bridge 約 1 秒內重新連上（`vm_attach`，`readyz` 200）。
 - Muse 在 reset 讀取與發訊息之後，到 22:29:59 才再呼叫 `room_fetch`。那次帶 `after=0`、
   `epoch=…931`（伺服器紀錄），與它的自述「發完訊息沒有動水位」一致，沒有拿自己發出的 ping id 當
   `after`。
-- 22:29 的兩次讀取是在任務 10 的安全修正重新部署 bridge（21:31）之後做的，同時確認新版回應（每則訊息
-  多了 `untrusted`、`from_verified`）兩個 bot 都能讀取：兩次 `outcome` 都是 `ok`。兩個 bot 這次沒有
-  貼回自述，讀到幾則只能從回應大小推測（Muse 725 bytes、Grok Bot 526 bytes），不列為結論。
+- 22:29 的兩次讀取是在任務 10 的安全修正重新部署 bridge（21:31）之後做的（新版回應每則訊息多了
+  `untrusted`、`from_verified`）。兩個 bot 的 `room_fetch` 都在伺服器端成功完成（`outcome` 為 `ok`）；
+  bot 端是否正確解析新增欄位、讀到幾則，這次沒有自述，未另行確認（回應大小 Muse 725 bytes、Grok Bot
+  526 bytes，不列為結論）。
 
 ## 發現
 
