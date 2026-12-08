@@ -104,9 +104,9 @@ GROK=$(node_id <GROK_BOT_HOSTNAME>)
 show_attrs "$GROK"          # 預期有 "custom:grokbot": true，沒有 custom:human
 ```
 
-沒有的話，**不要**手動加上去。這只代表 Grok Bot 暫時連不到 switchboard，不會有安全問題：
-套用 policy 後它沒有任何權限。可在 Grok Bot 桌面版中斷 Tailscale plugin 再重新授權（方案
-升級前加入的裝置可能沒有屬性），重新授權後的新裝置同樣沒有人用的權限。
+沒有的話，**不要**手動加上去，也 **先不要** 重新授權：照常做完第 5 步。policy 套用後，
+沒有 `custom:grokbot` 的 Grok Bot 什麼都連不到，這是安全的狀態；等「套用之後重新授權 bot」
+那一段再處理。（在 policy 套用前重新授權，新裝置仍受舊 policy 控制，舊 policy 若全開它就有全權。）
 
 ### 5. 填草稿並合併進現有 policy
 
@@ -130,10 +130,22 @@ show_attrs "$GROK"          # 預期有 "custom:grokbot": true，沒有 custom:h
 
 關掉這個終端機視窗（變數與函式一起消失），再到 **Settings → Keys** 撤銷剛才的 access token。
 
+## 套用之後重新授權 bot
+
+只在第 5 步的 policy 已儲存成功之後做：
+
+1. Grok Bot：在桌面版中斷 Tailscale plugin 再重新授權（方案升級前加入的裝置可能沒有屬性）。
+   Muse：重新登入 Tailscale connector。
+2. 照第 1 步重開專用終端機，用 `show_attrs` 確認新裝置：Grok Bot 有 `custom:grokbot`；
+   Muse 照第 3 步重設 `custom:muse`。兩者都不能有 `custom:human`。
+3. 到 **Machines** 移除舊的 bot 裝置。
+
+新裝置在屬性設好之前沒有任何權限，所以這個流程沒有空窗。
+
 ## 之後新增裝置
 
 新裝置加入後什麼都連不到，這是預期行為。是你自己的裝置就照步驟 1、2 替它設
-`custom:human`。Muse 重新登入 connector 後照步驟 3 重設 `custom:muse`。
+`custom:human`。bot 重新授權或重新登入照上一段處理。
 
 ## 驗證
 
