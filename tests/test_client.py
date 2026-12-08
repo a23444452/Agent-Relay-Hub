@@ -19,7 +19,7 @@ from agent_relay_hub.models import Message
 from agent_relay_hub.state import Cursor, WatermarkStore
 
 SECRET = "unit-test-secret"  # noqa: S105
-BASE_URL = "http://switchboard.test"
+BASE_URL = "https://switchboard.test"
 TIMESTAMP = "2026-12-07T16:04:32.078976+00:00"
 
 
@@ -256,6 +256,33 @@ async def test_bad_responses_are_sanitized(
             await client.fetch(wait=0)
 
     assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "url", ["http://switchboard.test", "http://192.0.2.1:8790", "http://localhost.example"]
+)
+def test_non_loopback_http_base_url_is_rejected(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+
+    with pytest.raises(ConfigurationError) as caught:
+        RoomClient(base_url=url, state_file=tmp_path / "state.json")
+
+    assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:8790", "http://[::1]:8790", "http://localhost:8790"]
+)
+def test_loopback_http_base_url_is_accepted(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+
+    client = RoomClient(base_url=url, state_file=tmp_path / "state.json")
+
+    assert client.cursor == Cursor(after=0, epoch=0)
 
 
 async def test_base_url_room_and_secret_come_from_environment(

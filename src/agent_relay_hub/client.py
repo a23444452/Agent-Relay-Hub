@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from agent_relay_hub.models import MAX_ID, FetchResult, Message
 from agent_relay_hub.state import Cursor, WatermarkStore, default_state_path
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
 
 class RoomClientError(Exception):
     pass
@@ -152,8 +154,11 @@ def _validate_base_url(value: str | None, secret: str) -> str:
         raise ConfigurationError("RELAY_BASE_URL is not configured")
     try:
         parsed = urlsplit(value)
+        secure_or_loopback = parsed.scheme == "https" or (
+            parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+        )
         valid = (
-            parsed.scheme in {"http", "https"}
+            secure_or_loopback
             and bool(parsed.netloc)
             and parsed.username is None
             and parsed.password is None
