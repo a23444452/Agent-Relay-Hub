@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "scripts" / "herdr-agent"
+TOKEN_EXEC = ROOT / "scripts" / "relay-token-exec"
 
 
 def load_launcher():
@@ -54,6 +55,7 @@ def test_herdr_agent_builds_background_labeled_command(
             "--",
             "env",
             "RELAY_ROLE=worker",
+            str(TOKEN_EXEC),
             "kimi",
             "--verbose",
         ]
@@ -76,7 +78,7 @@ def test_every_local_role_sets_matching_role_environment(
     monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "abc123")
 
     assert launcher.main([role, "agent"]) == 0
-    assert calls[0][-2:] == [f"RELAY_ROLE={role}", "agent"]
+    assert calls[0][-3:] == [f"RELAY_ROLE={role}", str(TOKEN_EXEC), "agent"]
     assert f"relay-role={role}" in calls[0]
     assert calls[0][5].startswith(f"{role}-")
 
@@ -185,7 +187,7 @@ def test_custom_terminal_name_positional_or_option(
     assert "--no-parent" in command
     assert command[5] == expected_name
     env_index = command.index("env")
-    assert command[env_index + 1 :] == ["RELAY_ROLE=lead", *program_argv]
+    assert command[env_index + 1 :] == ["RELAY_ROLE=lead", str(TOKEN_EXEC), *program_argv]
 
 
 @pytest.mark.parametrize("name", ["", "Lead", "bad.name", "bad/name", "with space", "a" * 33])
@@ -219,3 +221,34 @@ def test_name_option_without_program_is_rejected(
 
     assert launcher.main(argv) != 0
     assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+@pytest.mark.parametrize("role", ["lead", "reviewer", "worker"])
+def test_grok_is_rejected_for_non_scout_roles(
+    role: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main([role, "/opt/homebrew/bin/grok"]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert "scout" in captured.err
+
+
+def test_scout_can_launch_grok_by_absolute_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+
+    assert launcher.main(["scout", "/opt/homebrew/bin/grok"]) == 0
+    assert calls[0][-3:] == ["RELAY_ROLE=scout", str(TOKEN_EXEC), "/opt/homebrew/bin/grok"]

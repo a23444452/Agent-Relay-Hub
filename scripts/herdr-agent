@@ -5,8 +5,10 @@ import secrets
 import subprocess
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
+TOKEN_EXEC = Path(__file__).resolve().parents[1] / "scripts" / "relay-token-exec"
 USAGE = "usage: herdr-agent <role> [--name <name>] <program> [name] [args...]"
 
 
@@ -28,6 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--",
         "env",
         f"RELAY_ROLE={role}",
+        str(TOKEN_EXEC),
         *program_argv,
     ]
     try:
@@ -59,6 +62,8 @@ def _parse_arguments(arguments: list[str]) -> tuple[str, str | None, list[str]]:
         raise ValueError("terminal name must be 1-32 characters of a-z, 0-9, - or _")
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", program):
         raise ValueError("program must not be a NAME=value environment assignment")
+    if Path(program).name == "grok" and role != "scout":
+        raise ValueError("grok must be launched with the scout role")
     return role, name, [program, *program_args]
 
 
