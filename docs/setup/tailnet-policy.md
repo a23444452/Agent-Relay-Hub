@@ -302,7 +302,8 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
 
 1. **對照組（accept）**：`src` 用符合那條規則來源的身分；`srcPostureAttrs` 填滿那條規則 posture
    要求的所有屬性（例如 `node:os`、`node:tsVersion`），再加上 `"custom:human": true`；`proto` 與
-   目的地、連接埠都用那條規則實際放行的值。預期 `accept`，證明這組屬性確實命中這條規則。
+   目的地、連接埠都用那條規則實際放行的值。預期 `accept`。grants 是聯集，`accept` 只證明整體 policy 放行，不能單憑結果證明命中這一條；
+   填寫時要逐項對照這條規則的條件，確認屬性真的符合它。
 2. **bot 組（deny）**：同一個 `src`、同一組 posture 屬性、同樣的協定與目的地，只把
    `"custom:human": true` 換成 `"custom:grokbot": true`（或 `"custom:muse": true`）。預期 `deny`。
 
