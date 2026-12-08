@@ -1,4 +1,4 @@
-# Herdr 本機 agent 加入 relay（第一階段：Lead）
+# Herdr 本機 agent 加入 relay
 
 本階段只試行 `lead`。Claude Code 透過專案 `.mcp.json` 連到本機 switchboard 的
 `relay` MCP server；`headersHelper` 依 `RELAY_ROLE=lead` 讀取 Lead 專用 token。
@@ -16,7 +16,7 @@ live Herdr 終端機。
 
 | 用途 | 路徑 | 權限／來源 |
 |---|---|---|
-| Lead client token | `~/.config/openab-sb/client-lead.token` | 600，目前使用者擁有；不進 git |
+| 各角色 client token | `~/.config/openab-sb/client-<role>.token` | 600，目前使用者擁有；不進 git |
 | 聊天室 secret | `~/.config/openab-sb/room-relay.secret` | 既有 600 檔；不進 git |
 | switchboard 實際設定 | `~/.config/openab-sb/openab-sb.toml` | 600，只放 verifier |
 | notify 水位 | `~/.local/state/agent-relay-hub/relay-notify.json` | 程式以 600 寫入，獨立於 `relay.json` |
@@ -109,7 +109,40 @@ hc ls --json --label relay-role=lead
 `headersHelper` 的相對路徑從宣告它的專案目錄解析；每次連線都重新執行，token 不寫進
 `.mcp.json`。不要直接在終端機執行 helper 驗證，因為它的 stdout 會包含 Bearer token。
 
-## 4. 驗證
+## 4. 加入其他角色
+
+`reviewer`、`worker`、`scout` 使用各自的 token，不共用 Lead token。擁有者對每個角色各做一次
+以下步驟：
+
+1. 執行 `umask 077; ~/.local/bin/openab-sb gen-secret`，將 secret 存入
+   `~/.config/openab-sb/client-<role>.token`，確認目前使用者擁有且模式為 600，並以 `⌘K`
+   清除留下 secret 的終端機捲動緩衝。
+2. 從 `config/openab-sb.toml.example` 複製該角色的 `[[client]]` 區塊到實際設定，將
+   `token_sha256` 換成該角色這次的 verifier。每個角色仍只允許 `room_post`、`room_fetch`，
+   `max_inflight = 4`。
+3. 全部角色設定好後執行 `openab-sb check`，再對 switchboard 送 HUP：
+
+```bash
+chmod 600 ~/.config/openab-sb/client-*.token ~/.config/openab-sb/openab-sb.toml
+~/.local/bin/openab-sb check -c ~/.config/openab-sb/openab-sb.toml
+launchctl kill HUP "gui/$(id -u)/dev.agent-relay-hub.openab-sb"
+```
+
+編輯 `~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist`，把 `RELAY_NOTIFY_ROLES`
+改成 `lead,reviewer,worker,scout`，再重啟 notify：
+
+```bash
+launchctl kickstart -k "gui/$(id -u)/dev.agent-relay-hub.notify"
+```
+
+這只重啟 notify，不重啟 switchboard。四個角色的待送摘要各自保存與清除；重啟後會先補送
+尚未成功送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> <program> [name] [args...]`，
+各自帶入正確的 `RELAY_ROLE` 與 `relay-role` 標籤。
+
+TODO：Reviewer、Worker、Scout 各 CLI 的 MCP 設定方式，待 Scout 的查證結果
+`docs/research/herdr-cli-mcp.md` 後再補；補齊前不要假設這些 CLI 會讀取專案 `.mcp.json`。
+
+## 5. 驗證
 
 對執行中的 switchboard、bridge、tailscale serve 入口或 tailnet 送任何請求前，必須先依
 `AGENTS.md`〈對執行中服務的實測〉告知 Lead 路徑、是否帶 token 與預期稽核紀錄，等回覆
@@ -126,7 +159,7 @@ hc ls --json --label relay-role=lead
 4. 另以無效角色或非 600 的暫存假 token 測試 helper，應只有一行安全錯誤並以非 0 結束；
    測試不得使用正式 token。
 
-## 5. 停用
+## 6. 停用
 
 停止試行終端機與 notify：
 
