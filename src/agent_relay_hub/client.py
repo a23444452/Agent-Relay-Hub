@@ -175,9 +175,13 @@ def _validate_room(room: str, secret: str) -> str:
 
 def _resolve_secret(secret_file: str | Path | None) -> str:
     environment_secret = os.environ.get("RELAY_ROOM_SECRET")
+    configured_file = secret_file or os.environ.get("RELAY_ROOM_SECRET_FILE")
+    if environment_secret is not None and configured_file:
+        raise ConfigurationError(
+            "RELAY_ROOM_SECRET and RELAY_ROOM_SECRET_FILE must not both be configured"
+        )
     if environment_secret is not None:
         return _validate_secret(environment_secret)
-    configured_file = secret_file or os.environ.get("RELAY_ROOM_SECRET_FILE")
     if configured_file:
         return read_secret_file(Path(configured_file).expanduser())
     raise ConfigurationError("RELAY_ROOM_SECRET is not configured")

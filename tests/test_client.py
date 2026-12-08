@@ -301,19 +301,25 @@ async def test_secret_file_must_have_mode_600(
     assert SECRET not in str(caught.value)
 
 
-def test_environment_secret_takes_precedence_over_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("file_from_environment", [False, True])
+def test_environment_and_file_secret_conflict_is_rejected(
+    file_from_environment: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    secret_path = tmp_path / "does-not-exist"
     monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+    kwargs: dict[str, object] = {}
+    if file_from_environment:
+        monkeypatch.setenv("RELAY_ROOM_SECRET_FILE", str(secret_path))
+    else:
+        monkeypatch.delenv("RELAY_ROOM_SECRET_FILE", raising=False)
+        kwargs["secret_file"] = secret_path
 
-    client = RoomClient(
-        base_url=BASE_URL,
-        state_file=tmp_path / "state.json",
-        secret_file=tmp_path / "does-not-exist",
-        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"id": 1})),
-    )
+    with pytest.raises(ConfigurationError, match="must not both be configured") as caught:
+        RoomClient(base_url=BASE_URL, state_file=tmp_path / "state.json", **kwargs)
 
-    assert client.cursor == Cursor(after=0, epoch=0)
+    assert SECRET not in str(caught.value)
 
 
 @pytest.mark.parametrize(
