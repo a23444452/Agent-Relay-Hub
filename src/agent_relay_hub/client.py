@@ -195,6 +195,9 @@ def read_secret_file(path: Path) -> str:
                 raise ConfigurationError(
                     "The room secret file must be a regular file with mode 600"
                 )
+            if file_stat.st_uid != os.getuid():
+                raise ConfigurationError("The room secret file must be owned by the current user")
+            # ACL inspection has no reliable, portable stdlib API to enforce and test here.
             secret = secret_file.read().strip()
     except ConfigurationError:
         raise

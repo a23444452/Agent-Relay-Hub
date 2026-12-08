@@ -301,6 +301,21 @@ async def test_secret_file_must_have_mode_600(
     assert SECRET not in str(caught.value)
 
 
+def test_secret_file_must_be_owned_by_current_user(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("RELAY_ROOM_SECRET", raising=False)
+    secret_path = tmp_path / "secret"
+    secret_path.write_text(f"{SECRET}\n", encoding="utf-8")
+    os.chmod(secret_path, 0o600)
+    monkeypatch.setattr(os, "getuid", lambda: secret_path.stat().st_uid + 1)
+
+    with pytest.raises(ConfigurationError, match="owned by the current user") as caught:
+        RoomClient(base_url=BASE_URL, state_file=tmp_path / "state.json", secret_file=secret_path)
+
+    assert SECRET not in str(caught.value)
+
+
 @pytest.mark.parametrize("file_from_environment", [False, True])
 def test_environment_and_file_secret_conflict_is_rejected(
     file_from_environment: bool,
