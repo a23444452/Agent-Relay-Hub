@@ -34,7 +34,15 @@ tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.st
 | Grok Bot | `~/.config/openab-sb/client-grok-bot.token` |
 | Muse | `~/.config/openab-sb/client-muse.token` |
 
-用剪貼簿傳遞，不讓 token 出現在螢幕上：
+用剪貼簿傳遞，不讓 token 出現在終端機或指令參數裡。複製之前：
+
+- 有第三方剪貼簿管理器（會保存剪貼簿歷史）的話，先暫停它或把終端機排除在外。清空目前的剪貼簿
+  不會清掉它已經存下的歷史。
+- 暫時關閉通用剪貼板（系統設定 → 一般 → AirDrop 與接力 → 「允許在這台 Mac 和 iCloud 裝置之間
+  接力」），避免剪貼簿同步到同一帳號的其他 Apple 裝置。做完再打開。
+- 從貼上 token 到儲存設定為止，**不要** 截圖、錄影、分享螢幕或傳送設定畫面；App 的 header 欄位
+  可能會顯示 token 明文。
+
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8790/readyz   # 預期 200，服務正常
@@ -43,8 +51,7 @@ pbcopy < ~/.config/openab-sb/client-grok-bot.token                      # 或 cl
 pbcopy < /dev/null
 ```
 
-- 一次只複製一個 token，貼完就清空。開了通用剪貼板時，剪貼簿也會同步到同一帳號的其他
-  Apple 裝置。
+- 一次只複製一個 token，貼完就清空。
 - 兩個 token 不要互換。switchboard 依 token 判斷呼叫者，稽核紀錄的 `principal` 也是依 token。
 - token 只貼進 App 的 header 欄位或安全憑證表單，**不要** 貼進任何聊天對話。
 
@@ -89,8 +96,9 @@ token。
    | 憑證 | 貼上 Muse 的 token |
 
    **主機、位置與格式之後不能改**，填錯只能建立新的連線並重新輸入 token。送出前再核對一次。
-3. 跳出網路權限提示（例如對 `ts.net` 一律允許）時按允許。這是網路規則，不是憑證範圍；之後可以
-   在 Muse 的 **Settings > Permissions** 縮小。
+3. 跳出網路權限提示時，只允許 `<MAC_MINI_HOST>` 的 443。這是網路規則，不是憑證範圍。介面只
+   提供較大的範圍（例如整個 tailnet 網域或任何 `ts.net`）時，先看清楚範圍再允許，並在完成連線後
+   **立刻** 到 Muse 的 **Settings > Permissions** 縮小到 `<MAC_MINI_HOST>`；縮小不了就記下來告訴 Lead。
 4. 清空剪貼簿。
 5. 請 Muse 列出工具，預期一樣是那三個。
 
@@ -115,7 +123,8 @@ token。
 
 ## 確認
 
-在 Mac mini 查看稽核紀錄（不含訊息內容與 token）：
+列工具（`tools/list`）不會寫入稽核紀錄，所以先請兩個 bot 各呼叫一次
+`room_fetch`（`after=0`、`epoch=0`、`wait=0`），再在 Mac mini 查看稽核紀錄（不含訊息內容與 token）：
 
 ```bash
 tail -n 20 ~/Library/Logs/openab-sb/audit.jsonl | python3 -I -c '
@@ -126,14 +135,22 @@ for line in sys.stdin:
 '
 ```
 
-兩個 bot 列工具或呼叫工具之後，應該看到 `principal` 分別是 `muse` 與 `grok-bot`、`outcome` 是
+應該看到 `tool` 為 `room_fetch`、 `principal` 分別是 `muse` 與 `grok-bot`、`outcome` 是
 `ok` 的紀錄。出現 `client_auth_fail` 代表有一方的 token 不對。
 
 ## 換 token 與停用
 
 | 動作 | 做法 |
 |---|---|
-| token 外洩或貼錯地方 | 告訴 Lead 在 switchboard 換發新 token，再到 App 重新登記 |
+| token 外洩或貼錯地方 | 告訴 Lead 在 switchboard 換發新 token（`docs/setup/switchboard.md`「輪替密碼」），再到 App 重新登記 |
 | Grok Bot 換 token | 編輯 connector 的 `Authorization` header 值 |
 | Muse 換 token | 用同一個安全憑證流程重新連線，主機、位置、格式不變，只輸入新 token。設定時不會驗證新 token，第一次實際呼叫才算確認 |
-| 停用某個 bot | 在 App 刪除 connector **並且** 請 Lead 在 switchboard 撤銷該 token。只在 App 端斷開不會讓 switchboard 上的 token 失效 |
+| 停用某個 bot | 在 App 刪除 connector，**並且** 請 Lead 在 switchboard 撤銷該 token（見下方） |
+
+只在 App 端刪除或斷開，不會讓 switchboard 上的 token 失效。switchboard 端撤銷要做完以下幾步才算
+停用完成：
+
+1. 在 `~/.config/openab-sb/openab-sb.toml` 移除該 bot 的 `[[client]]`，或依
+   `docs/setup/switchboard.md`「輪替密碼」換掉它的 verifier 而不交出新 token。
+2. `openab-sb check` 通過後送 `HUP` 重新載入。
+3. 用舊 token 呼叫 `<MCP_URL>`，確認回 `401`，稽核紀錄出現 `client_auth_fail`。
