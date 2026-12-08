@@ -39,6 +39,7 @@ install -m 0755 "$DL/openab-sb-$V-$A/openab-sb" ~/.local/bin/openab-sb
 #    secret 寫進各自的 600 檔案；verifier 貼進設定檔的 sha256:REPLACE_ME
 umask 077; mkdir -p ~/.config/openab-sb
 ~/.local/bin/openab-sb gen-secret   # 不要把輸出貼進聊天、issue 或 git
+#    secret 寫進檔案後清掉終端機的捲動緩衝（Terminal／iTerm：⌘K），輸出會留在那裡
 
 # 3. 設定並檢查
 #    另外把 audit_path 裡的 /Users/YOU 換成你的家目錄
@@ -51,7 +52,13 @@ mkdir -p ~/Library/Logs/openab-sb ~/Library/LaunchAgents
 sed "s#__HOME__#$HOME#g" config/launchd/dev.agent-relay-hub.openab-sb.plist.example \
   > ~/Library/LaunchAgents/dev.agent-relay-hub.openab-sb.plist
 launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dev.agent-relay-hub.openab-sb.plist
+chmod 700 ~/Library/Logs/openab-sb
 ```
+
+- log 目錄 `~/Library/Logs/openab-sb` 要是 `700`。裡面的運作 log（`stderr.log`、`bridge.log`）由
+  launchd 以 `644` 建立，目錄是 `700` 時其他帳號讀不到；想再收緊可以 `chmod 600` 這幾個檔案。
+- 設定檔維持 `audit_args = false`。打開後 audit 會記下工具參數，`room_post` 的參數包含訊息本文。
+  `audit.jsonl` 裡 `call` 的 `args` 出現非 null 值，就當成設定倒退處理。
 
 openab-sb 要求設定檔至少有一個 `[[computer]]` 與一個 `[[client]]`，所以範本先放好
 任務 7 會用到的 computer `relay` 與兩個 bot 的 client（只允許 `room_post`、`room_fetch`）。

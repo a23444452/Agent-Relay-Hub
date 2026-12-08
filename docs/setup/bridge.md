@@ -47,7 +47,7 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/dev.agent-relay-hub.br
 | `BRIDGE_ATTACH_URL` | `ws://127.0.0.1:8790/vm/attach` | 非本機位址必須用 `wss://` |
 | `BRIDGE_SECRET_FILE` | 必填 | computer `relay` 的 secret，權限必須是 600 |
 | `RELAY_BASE_URL` | `http://127.0.0.1:8790` | 聊天室 API |
-| `RELAY_ROOM_SECRET_FILE` | 必填（或 `RELAY_ROOM_SECRET`） | 聊天室 `relay` 的 secret，權限 600 |
+| `RELAY_ROOM_SECRET_FILE` | 必填 | 聊天室 `relay` 的 secret，權限 600。正式部署只用檔案；`RELAY_ROOM_SECRET` 環境變數只給測試用，值會出現在行程環境裡（`ps eww` 看得到），兩者不要同時設定 |
 
 ## 驗證
 
