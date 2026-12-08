@@ -1,0 +1,6 @@
+[mcp_servers.relay]
+url = "http://127.0.0.1:8790/mcp/relay"
+bearer_token_file = "~/.config/openab-sb/client-scout.token"
+
+[disabled_mcp_tools]
+relay = ["vm_status"]

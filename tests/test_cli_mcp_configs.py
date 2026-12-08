@@ -34,3 +34,18 @@ def test_kimi_relay_overrides_root_config_with_token_env_and_allowlist() -> None
         }
     }
     assert "headersHelper" not in config["mcpServers"]["relay"]
+
+
+def test_grok_relay_uses_scout_token_file_and_disables_vm_status() -> None:
+    config = tomllib.loads((ROOT / ".grok" / "config.toml").read_text(encoding="utf-8"))
+
+    assert config == {
+        "mcp_servers": {
+            "relay": {
+                "url": RELAY_URL,
+                "bearer_token_file": "~/.config/openab-sb/client-scout.token",
+            }
+        },
+        "disabled_mcp_tools": {"relay": ["vm_status"]},
+    }
+    assert "permission" not in config
