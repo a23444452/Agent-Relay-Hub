@@ -93,13 +93,17 @@ tail -f ~/Library/Logs/openab-sb/notify.log
 
 ```bash
 scripts/herdr-agent lead claude
+# 自訂名稱：第三個位置參數或 --name（1–32 字，限 a-z、0-9、-、_）
+scripts/herdr-agent lead claude lead-main --verbose
+scripts/herdr-agent lead --name lead-main claude --verbose
 hc ls --json --label relay-role=lead
 ```
 
-`herdr-agent` 會以短隨機後綴建立名為 `lead-xxxxxx` 的背景終端機，加上
-`relay-role=lead` 標籤，並透過 `env RELAY_ROLE=lead` 啟動程式；它本身不讀 token。
-為避免 `env` 誤把程式名解析成環境指派，`<program>` 為 `NAME=value` 形式時會拒絕啟動。
-可從 Herdr 的 sub-agent 列表開啟該終端機，或用 `hc attach <lead-xxxxxx>` 接管。
+`herdr-agent` 未指定名稱時會以短隨機後綴建立 `lead-xxxxxx`，加上 `relay-role=lead`
+標籤，並透過 `env RELAY_ROLE=lead` 啟動程式；它本身不讀 token。`hc run --no-parent`
+讓角色終端機成為獨立工作階段，不會隨呼叫端結束而被關閉。為避免 `env` 誤把程式名解析成
+環境指派，`<program>` 為 `NAME=value` 形式時會拒絕啟動。可從 Herdr 的終端機列表開啟，
+或用 `hc attach <lead-xxxxxx>` 接管。
 
 第一次啟動 Claude Code 時，檢查並信任此專案與 `.mcp.json` 後再允許 MCP 連線。
 `headersHelper` 的相對路徑從宣告它的專案目錄解析；每次連線都重新執行，token 不寫進

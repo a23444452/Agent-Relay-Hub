@@ -46,6 +46,7 @@ def test_herdr_agent_builds_background_labeled_command(
             "hc",
             "run",
             "--bg",
+            "--no-parent",
             "--name",
             "worker-a1b2c3",
             "--label",
@@ -77,7 +78,7 @@ def test_every_local_role_sets_matching_role_environment(
     assert launcher.main([role, "agent"]) == 0
     assert calls[0][-2:] == [f"RELAY_ROLE={role}", "agent"]
     assert f"relay-role={role}" in calls[0]
-    assert calls[0][4].startswith(f"{role}-")
+    assert calls[0][5].startswith(f"{role}-")
 
 
 @pytest.mark.parametrize("role", ["", "all", "muse", "Lead", "bogus-role"])
@@ -153,3 +154,68 @@ def test_hc_start_failure_has_one_safe_error_line(
     assert captured.out == ""
     assert len(captured.err.splitlines()) == 1
     assert "local fake failure" not in captured.err
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_name", "program_argv"),
+    [
+        (["lead", "claude", "lead-main", "--verbose"], "lead-main", ["claude", "--verbose"]),
+        (["lead", "--name", "lead-opt", "claude"], "lead-opt", ["claude"]),
+        (["lead", "claude", "--name", "lead-opt"], "lead-opt", ["claude"]),
+        (["lead", "claude", "a" * 32], "a" * 32, ["claude"]),
+    ],
+)
+def test_custom_terminal_name_positional_or_option(
+    argv: list[str],
+    expected_name: str,
+    program_argv: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+
+    assert launcher.main(argv) == 0
+    command = calls[0]
+    assert "--no-parent" in command
+    assert command[5] == expected_name
+    env_index = command.index("env")
+    assert command[env_index + 1 :] == ["RELAY_ROLE=lead", *program_argv]
+
+
+@pytest.mark.parametrize("name", ["", "Lead", "bad.name", "bad/name", "with space", "a" * 33])
+def test_invalid_custom_terminal_name_is_rejected(
+    name: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(["lead", "claude", name]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    if name:
+        assert name not in captured.err
+
+
+@pytest.mark.parametrize("argv", [["lead", "--name"], ["lead", "--name", "only-name"]])
+def test_name_option_without_program_is_rejected(
+    argv: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(argv) != 0
+    assert len(capsys.readouterr().err.splitlines()) == 1
