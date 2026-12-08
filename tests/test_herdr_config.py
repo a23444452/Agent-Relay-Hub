@@ -30,6 +30,8 @@ def test_notify_launchd_template_uses_secret_file_and_dedicated_state() -> None:
     assert environment["RELAY_HC_PATH"] == "__HOME__/.local/bin/hc"
     assert environment["RELAY_ROOM_SECRET_FILE"].endswith("/room-relay.secret")
     assert environment["RELAY_NOTIFY_STATE_FILE"].endswith("/relay-notify.json")
+    assert environment["RELAY_NOTIFY_SUMMARY_FILE"].endswith("/relay-notify-summary.json")
+    assert environment["RELAY_NOTIFY_SUMMARY_FILE"] != environment["RELAY_NOTIFY_STATE_FILE"]
     assert "RELAY_ROOM_SECRET" not in environment
     assert "BRIDGE_SECRET_FILE" not in environment
     assert plist["RunAtLoad"] is True

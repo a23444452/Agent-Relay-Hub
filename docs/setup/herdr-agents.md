@@ -20,6 +20,7 @@ live Herdr 終端機。
 | 聊天室 secret | `~/.config/openab-sb/room-relay.secret` | 既有 600 檔；不進 git |
 | switchboard 實際設定 | `~/.config/openab-sb/openab-sb.toml` | 600，只放 verifier |
 | notify 水位 | `~/.local/state/agent-relay-hub/relay-notify.json` | 程式以 600 寫入，獨立於 `relay.json` |
+| notify 待送摘要 | `~/.local/state/agent-relay-hub/relay-notify-summary.json` | 600、原子寫入；只含數量與白名單寄件者，與水位分開 |
 | notify launchd 設定 | `~/Library/LaunchAgents/dev.agent-relay-hub.notify.plist` | 由範本產生 |
 | notify log | `~/Library/Logs/openab-sb/notify.log` | 不記訊息內容或 secret |
 
@@ -67,8 +68,15 @@ launchctl bootstrap "gui/$(id -u)" \
 ```
 
 範本只設定 `RELAY_ROOM_SECRET_FILE`，不把 secret 放進環境變數值或 plist 其他欄位。
-`RELAY_NOTIFY_ROLES=lead` 限定本階段只通知 Lead。網路錯誤會重試；`hc` 查詢或傳送失敗
-只寫安全 log，不會讓常駐服務退出。水位由既有 `RoomClient` 保存，reset 時整組替換。
+`RELAY_HC_PATH` 指向 `~/.local/bin/hc` 的絕對路徑；程式啟動時會確認它存在且可執行，
+因此不依賴 launchd 的精簡 `PATH`。`RELAY_NOTIFY_ROLES=lead` 限定本階段只通知 Lead。
+網路錯誤會重試；`hc` 查詢或傳送失敗只寫安全 log，不會讓常駐服務退出。水位由既有
+`RoomClient` 保存，reset 時整組替換。
+
+待送摘要在傳送前先持久化；沒有 live 終端機或傳送失敗時，每輪（包括長輪詢逾時沒有
+新訊息時）都會重試，重啟後也會先補送舊摘要。至少成功送到一個 live 終端機才清除該角色
+摘要，所以可能重複提醒，但不會因 `hc` 失敗而漏掉提醒。摘要只有累計數量與白名單寄件者，
+超過 99 則顯示 `99+`；不保存訊息內容。
 
 狀態與 log：
 
@@ -103,7 +111,8 @@ hc ls --json --label relay-role=lead
 
 1. 在 Lead 的 Claude Code 確認 `relay` MCP 已連線，只使用 `room_post`、`room_fetch`。
 2. 由另一個已授權 caller 送一則給 `lead` 或 `all` 的訊息。Lead 終端機應只收到固定提醒；
-   檢查提醒沒有訊息本文，再讓 Lead 用 `room_fetch` 讀取。5 秒內的訊息會合併，同一批只提醒一次。
+   檢查提醒沒有訊息本文，再讓 Lead 用 `room_fetch` 讀取。5 秒內的訊息會合併；失敗時會保留
+   摘要並重試，重啟後會補送。至少送達一次代表可能看到重複提醒，但不會因傳送失敗而漏掉。
 3. 讓 Lead 用 `room_post` 發一則測試訊息，再查看本機
    `~/Library/Logs/openab-sb/audit.jsonl`。相關呼叫的 `principal` 應為 `lead`，且 `args`
    不得因 `audit_args=false` 而記下本文。`from=lead` 本身不是身分證明。

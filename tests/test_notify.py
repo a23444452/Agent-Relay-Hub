@@ -18,6 +18,7 @@ from agent_relay_hub.notify import (
     main,
     run_notify,
 )
+from agent_relay_hub.notify_state import SummaryStore
 from agent_relay_hub.state import default_state_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,11 @@ def configured_hc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     executable.chmod(0o755)
     monkeypatch.setenv("RELAY_HC_PATH", str(executable))
     return executable
+
+
+@pytest.fixture
+def summary_store(tmp_path: Path) -> SummaryStore:
+    return SummaryStore(tmp_path / "pending.json")
 
 
 def message(
@@ -100,8 +106,13 @@ def test_notify_state_is_separate_from_relay_cli_and_supports_override(
     assert settings.state_file == tmp_path / "agent-relay-hub" / "relay-notify.json"
     assert settings.state_file != default_state_path("relay")
     assert default_notify_state_path("relay") == settings.state_file
+    assert settings.summary_file == tmp_path / "agent-relay-hub" / "relay-notify-summary.json"
+    assert settings.summary_file != settings.state_file
     monkeypatch.setenv("RELAY_NOTIFY_STATE_FILE", str(tmp_path / "custom.json"))
     assert load_settings().state_file == tmp_path / "custom.json"
+    assert load_settings().summary_file == tmp_path / "custom-summary.json"
+    monkeypatch.setenv("RELAY_NOTIFY_SUMMARY_FILE", str(tmp_path / "pending.json"))
+    assert load_settings().summary_file == tmp_path / "pending.json"
 
 
 @pytest.mark.parametrize("roles", [None, "", "lead,bogus", "all", "lead,,worker"])
@@ -163,18 +174,26 @@ def test_main_rejects_invalid_hc_path_before_starting(
 
 
 def test_delivery_uses_configured_hc_with_restricted_path(
-    configured_hc: Path, monkeypatch: pytest.MonkeyPatch
+    configured_hc: Path, monkeypatch: pytest.MonkeyPatch, summary_store: SummaryStore
 ) -> None:
     monkeypatch.setenv("PATH", "")
     hc = FakeHC([{"address": "t-lead", "state": "live"}])
 
-    deliver_notifications((message(1),), ("lead",), runner=hc, hc_path=str(configured_hc))
+    deliver_notifications(
+        (message(1),),
+        ("lead",),
+        runner=hc,
+        hc_path=str(configured_hc),
+        store=summary_store,
+    )
 
     assert hc.calls[0][0] == str(configured_hc)
     assert hc.sent[0][0] == str(configured_hc)
 
 
-def test_delivery_filters_messages_and_sends_only_fixed_safe_reminder() -> None:
+def test_delivery_filters_messages_and_sends_only_fixed_safe_reminder(
+    summary_store: SummaryStore,
+) -> None:
     hc = FakeHC(
         [
             {"address": "t-lead-a", "state": "live"},
@@ -192,7 +211,7 @@ def test_delivery_filters_messages_and_sends_only_fixed_safe_reminder() -> None:
         message(7, recipient="all"),
     )
 
-    deliver_notifications(messages, ("lead",), runner=hc)
+    deliver_notifications(messages, ("lead",), runner=hc, store=summary_store)
 
     assert hc.calls[0] == ["hc", "ls", "--json", "--label", "relay-role=lead"]
     assert len(hc.sent) == 2
@@ -209,15 +228,15 @@ def test_delivery_filters_messages_and_sends_only_fixed_safe_reminder() -> None:
     assert all(not kwargs.get("shell", False) for kwargs in hc.kwargs)
 
 
-def test_no_matching_message_does_not_call_hc() -> None:
+def test_no_matching_message_does_not_call_hc(summary_store: SummaryStore) -> None:
     hc = FakeHC()
 
-    deliver_notifications((message(1, sender="lead"),), ("lead",), runner=hc)
+    deliver_notifications((message(1, sender="lead"),), ("lead",), runner=hc, store=summary_store)
 
     assert hc.calls == []
 
 
-def test_each_role_has_its_own_count_and_sender_filter() -> None:
+def test_each_role_has_its_own_count_and_sender_filter(summary_store: SummaryStore) -> None:
     hc = FakeHC([{"address": "t-target", "state": "live"}])
     messages = (
         message(1, sender="muse", recipient="all"),
@@ -225,7 +244,7 @@ def test_each_role_has_its_own_count_and_sender_filter() -> None:
         message(3, sender="worker", recipient="lead"),
     )
 
-    deliver_notifications(messages, ("lead", "worker"), runner=hc)
+    deliver_notifications(messages, ("lead", "worker"), runner=hc, store=summary_store)
 
     lead_text = hc.sent[0][3]
     worker_text = hc.sent[1][3]
@@ -236,7 +255,7 @@ def test_each_role_has_its_own_count_and_sender_filter() -> None:
 
 
 def test_hc_send_failure_is_logged_without_content_and_other_targets_continue(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, summary_store: SummaryStore
 ) -> None:
     hc = FakeHC(
         [
@@ -247,7 +266,9 @@ def test_hc_send_failure_is_logged_without_content_and_other_targets_continue(
     )
     caplog.set_level(logging.WARNING)
 
-    deliver_notifications((message(1, body=PRIVATE_CONTENT),), ("lead",), runner=hc)
+    deliver_notifications(
+        (message(1, body=PRIVATE_CONTENT),), ("lead",), runner=hc, store=summary_store
+    )
 
     assert len(hc.sent) == 2
     assert "t-first" in caplog.text
@@ -255,11 +276,11 @@ def test_hc_send_failure_is_logged_without_content_and_other_targets_continue(
 
 
 def test_hc_list_failure_or_bad_json_does_not_interrupt(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, summary_store: SummaryStore
 ) -> None:
     failing = FakeHC(ls_returncode=1)
 
-    deliver_notifications((message(1),), ("lead",), runner=failing)
+    deliver_notifications((message(1),), ("lead",), runner=failing, store=summary_store)
 
     assert failing.sent == []
     assert PRIVATE_CONTENT not in caplog.text
@@ -317,15 +338,18 @@ def result(*, reset: bool = False) -> FetchResult:
     )
 
 
-async def test_run_notify_delivers_messages_from_a_reset_page_once() -> None:
+async def test_run_notify_delivers_messages_from_a_reset_page_once(
+    summary_store: SummaryStore,
+) -> None:
     room = FakeRoom([result(reset=True), StopRoom()])
     deliveries: list[tuple[RoomMessage, ...]] = []
 
     def deliver(batch: Sequence[RoomMessage], roles: Sequence[str]) -> None:
-        deliveries.append(tuple(batch))
+        if batch:
+            deliveries.append(tuple(batch))
 
     with pytest.raises(StopRoom):
-        await run_notify(room, ("lead",), deliver=deliver, delay=0)
+        await run_notify(room, ("lead",), store=summary_store, deliver=deliver, delay=0)
 
     assert room.waits == [25, 25]
     assert len(deliveries) == 1
@@ -333,7 +357,7 @@ async def test_run_notify_delivers_messages_from_a_reset_page_once() -> None:
 
 
 async def test_run_notify_retries_room_errors_without_logging_content(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, summary_store: SummaryStore
 ) -> None:
     room = FakeRoom([RoomConnectionError(PRIVATE_CONTENT), result(), StopRoom()])
     delays: list[float] = []
@@ -345,6 +369,7 @@ async def test_run_notify_retries_room_errors_without_logging_content(
         await run_notify(
             room,
             ("lead",),
+            store=summary_store,
             deliver=lambda batch, roles: None,
             delay=0,
             sleep=sleep,
