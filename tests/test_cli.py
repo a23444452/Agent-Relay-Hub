@@ -50,11 +50,17 @@ class FakeRoomClient:
         )
 
 
-def test_post_outputs_id_and_uses_worker_default(
+@pytest.fixture(autouse=True)
+def clear_sender_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RELAY_FROM", raising=False)
+
+
+def test_post_outputs_id_and_uses_relay_from_default(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     client = FakeRoomClient()
     monkeypatch.setattr(cli, "RoomClient", lambda: client)
+    monkeypatch.setenv("RELAY_FROM", "worker")
 
     result = cli.main(["post", "--to", "muse", "--type", "task", "--body", "hello"])
 
@@ -62,6 +68,38 @@ def test_post_outputs_id_and_uses_worker_default(
     assert json.loads(capsys.readouterr().out) == {"id": 77}
     assert client.posted[0].from_ == "worker"
     assert client.posted[0].to == "muse"
+
+
+def test_post_requires_sender_without_environment_default(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = FakeRoomClient()
+    monkeypatch.setattr(cli, "RoomClient", lambda: client)
+    monkeypatch.setenv("RELAY_ROOM_SECRET", "not-a-real-credential")
+
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["post", "--to", "muse", "--type", "task", "--body", "hello"])
+
+    error = capsys.readouterr().err
+    assert caught.value.code == 2
+    assert "--from" in error
+    assert "not-a-real-credential" not in error
+    assert client.posted == []
+
+
+def test_invalid_relay_from_is_an_argparse_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = FakeRoomClient()
+    monkeypatch.setattr(cli, "RoomClient", lambda: client)
+    monkeypatch.setenv("RELAY_FROM", "not-an-actor")
+
+    with pytest.raises(SystemExit) as caught:
+        cli.main(["post", "--to", "muse", "--type", "task", "--body", "hello"])
+
+    assert caught.value.code == 2
+    assert "RELAY_FROM" in capsys.readouterr().err
+    assert client.posted == []
 
 
 def test_post_supports_sender_and_ref(
@@ -133,7 +171,19 @@ def test_validation_errors_do_not_echo_body(
     monkeypatch.setattr(cli, "RoomClient", lambda: client)
     sensitive_body = "body-that-must-not-be-echoed" + "x" * 65_536
 
-    result = cli.main(["post", "--to", "muse", "--type", "task", "--body", sensitive_body])
+    result = cli.main(
+        [
+            "post",
+            "--from",
+            "worker",
+            "--to",
+            "muse",
+            "--type",
+            "task",
+            "--body",
+            sensitive_body,
+        ]
+    )
 
     assert result == 1
     assert sensitive_body not in capsys.readouterr().err
