@@ -35,3 +35,11 @@ name = "muse"
 token_sha256 = "sha256:REPLACE_ME"
 computers = { relay = ["room_post", "room_fetch"] }
 max_inflight = 4
+
+# Local Herdr Lead agent (PLAN task 12). Token: client-lead.token.
+# Other local roles can be added the same way after the Lead pilot.
+[[client]]
+name = "lead"
+token_sha256 = "sha256:REPLACE_ME"
+computers = { relay = ["room_post", "room_fetch"] }
+max_inflight = 4
