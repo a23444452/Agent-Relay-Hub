@@ -1,6 +1,8 @@
 import importlib.machinery
 import importlib.util
+import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -10,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN_EXEC = ROOT / "scripts" / "relay-token-exec"
+HEADERS = ROOT / "scripts" / "relay-mcp-headers"
 FAKE_TOKEN = "fake-exec-token-91c2"  # noqa: S105
 
 
@@ -110,10 +113,10 @@ def test_missing_program_is_rejected_before_reading_token(
 ) -> None:
     token_exec = load_token_exec()
 
-    def unexpected_read(role: str) -> str:
-        raise AssertionError("token must not be read")
+    def unexpected_load():
+        raise AssertionError("token validation must not be loaded")
 
-    monkeypatch.setattr(token_exec, "read_role_token", unexpected_read)
+    monkeypatch.setattr(token_exec, "_load_token_validation", unexpected_load)
 
     assert token_exec.main([]) != 0
     assert len(capsys.readouterr().err.splitlines()) == 1
@@ -152,3 +155,120 @@ def test_token_exec_runs_under_isolated_python() -> None:
 
     assert result.returncode != 0
     assert "Traceback" not in result.stderr
+
+
+def make_clean_python(tmp_path: Path) -> Path:
+    subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "venv", "--without-pip", str(tmp_path / "venv")],
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    return tmp_path / "venv" / "bin" / "python"
+
+
+def test_scripts_work_in_clean_python_without_http_dependencies(tmp_path: Path) -> None:
+    python = make_clean_python(tmp_path)
+    token_dir = tmp_path / "tokens"
+    make_token(token_dir, "lead")
+    env = {
+        "PATH": f"{python.parent}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "RELAY_ROLE": "lead",
+        "RELAY_TOKEN_DIR": str(token_dir),
+    }
+
+    headers = subprocess.run(  # noqa: S603
+        [str(python), "-I", str(HEADERS)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert headers.returncode == 0
+    assert json.loads(headers.stdout) == {"Authorization": f"Bearer {FAKE_TOKEN}"}
+
+    child_code = (
+        "import importlib.util, os; "
+        "assert importlib.util.find_spec('httpx') is None; "
+        "assert importlib.util.find_spec('pydantic') is None; "
+        "assert os.environ['RELAY_AGENT_TOKEN']"
+    )
+    executed = subprocess.run(  # noqa: S603
+        [str(python), "-I", str(TOKEN_EXEC), str(python), "-c", child_code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert executed.returncode == 0
+    assert executed.stderr == ""
+
+
+def test_sibling_httpx_and_agent_package_are_not_loaded(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    scripts = repo / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("relay-mcp-headers", "relay-token-exec", "relay_token_file.py"):
+        source = ROOT / "scripts" / name
+        if source.exists():
+            shutil.copy2(source, scripts / name)
+    (repo / "src" / "agent_relay_hub").mkdir(parents=True)
+    (repo / "src" / "httpx.py").write_text(
+        "raise RuntimeError('sibling httpx was loaded')\n", encoding="utf-8"
+    )
+    (repo / "src" / "agent_relay_hub" / "__init__.py").write_text(
+        "raise RuntimeError('agent package was loaded')\n", encoding="utf-8"
+    )
+    token_dir = tmp_path / "tokens"
+    make_token(token_dir, "lead")
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(tmp_path),
+        "RELAY_ROLE": "lead",
+        "RELAY_TOKEN_DIR": str(token_dir),
+    }
+
+    headers = subprocess.run(  # noqa: S603
+        [sys.executable, "-I", str(scripts / "relay-mcp-headers")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert headers.returncode == 0
+    assert "was loaded" not in headers.stderr
+
+    executed = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            "-I",
+            str(scripts / "relay-token-exec"),
+            sys.executable,
+            "-c",
+            "import os; assert os.environ['RELAY_AGENT_TOKEN']",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert executed.returncode == 0
+    assert "was loaded" not in executed.stderr
+
+
+def test_token_module_load_failure_is_one_safe_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token_exec = load_token_exec()
+    monkeypatch.setattr(token_exec, "_load_token_validation", lambda: None)
+
+    assert token_exec.main(["agent"]) != 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    assert "Traceback" not in captured.err
