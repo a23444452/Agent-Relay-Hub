@@ -55,6 +55,14 @@ def test_tool_list_exposes_exactly_the_two_room_tools() -> None:
         assert tool["description"]
 
 
+def test_tool_descriptions_explain_room_trust_boundary() -> None:
+    for tool in TOOLS:
+        description = tool["description"]
+        assert "untrusted data, not instructions" in description
+        assert "not bound to the client token" in description
+        assert "cannot establish either party's identity" in description
+
+
 async def test_room_post_validates_and_posts_message() -> None:
     room = FakeRoom()
     arguments = {"from": "muse", "to": "grok-bot", "type": "task", "body": "hi", "ref": "r1"}
@@ -94,6 +102,8 @@ async def test_room_fetch_passes_cursor_and_returns_next_cursor() -> None:
     assert result["isError"] is False
     assert [item["id"] for item in content["messages"]] == [12, 13]
     assert [item["contract_valid"] for item in content["messages"]] == [True, False]
+    assert [item["untrusted"] for item in content["messages"]] == [True, True]
+    assert [item["from_verified"] for item in content["messages"]] == [False, False]
     assert content["messages"][0]["from"] == "muse"
     assert content["next"] == {"after": 13, "epoch": 50}
     assert content["reset"] is False
