@@ -215,6 +215,50 @@ def test_roles_accumulate_and_clear_independently(tmp_path: Path) -> None:
     assert remaining["worker"].senders == ("muse", "lead")
 
 
+def test_all_local_roles_route_and_clear_summaries_independently(tmp_path: Path) -> None:
+    store = SummaryStore(tmp_path / "pending.json")
+    roles = ("lead", "reviewer", "worker", "scout")
+    hc = FakeHC(
+        {
+            "lead": [{"address": "t-lead", "state": "live"}],
+            "reviewer": [],
+            "worker": [],
+            "scout": [{"address": "t-scout", "state": "live"}],
+        }
+    )
+    messages = (
+        message(1, sender="muse", recipient="all"),
+        message(2, sender="lead", recipient="lead"),
+        message(3, sender="reviewer", recipient="worker"),
+        message(4, sender="worker", recipient="reviewer"),
+        message(5, sender="scout", recipient="scout"),
+        message(6, sender="outside", recipient="scout"),
+    )
+
+    deliver_notifications(messages, roles, store=store, runner=hc)
+
+    remaining = store.load()
+    assert set(remaining) == {"reviewer", "worker"}
+    assert remaining["reviewer"].count == 2
+    assert remaining["worker"].count == 2
+    assert len(hc.sent) == 2
+    assert hc.sent[0][2] == "t-lead"
+    assert "有 1 則寄給 lead" in hc.sent[0][3]
+    assert hc.sent[1][2] == "t-scout"
+    assert "有 2 則寄給 scout" in hc.sent[1][3]
+    assert "unknown" in hc.sent[1][3]
+
+    hc.terminals_by_role["reviewer"] = [{"address": "t-reviewer", "state": "live"}]
+    deliver_notifications((), roles, store=store, runner=hc)
+    assert set(store.load()) == {"worker"}
+    assert "有 2 則寄給 reviewer" in hc.sent[-1][3]
+
+    hc.terminals_by_role["worker"] = [{"address": "t-worker", "state": "live"}]
+    deliver_notifications((), roles, store=store, runner=hc)
+    assert "有 2 則寄給 worker" in hc.sent[-1][3]
+    assert store.load() == {}
+
+
 def test_summary_count_is_capped_in_reminder_but_not_in_storage(tmp_path: Path) -> None:
     store = SummaryStore(tmp_path / "pending.json")
     hc = FakeHC({"lead": [{"address": "t-lead", "state": "live"}]}, send_returncodes=[1, 0])
