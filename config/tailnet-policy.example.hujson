@@ -1,29 +1,33 @@
 // Agent Relay Hub：tailnet 最小權限 policy 草稿（PLAN 任務 4a，Premium／Enterprise）
 //
 // 目標：Grok Bot 與 Muse 都以擁有者的使用者身分加入 tailnet，預設會繼承擁有者的全部權限。
-// 這份草稿讓既有規則只適用「人用的裝置」，兩個 bot 只能連到 Mac mini 的 tcp:443
-// （tailscale serve → openab-sb）。
+// 這份草稿改成「預設拒絕」：只有擁有者標記為 custom:human 的裝置保有原本的權限；兩個 bot
+// 只能連到 Mac mini 的 tcp:443（tailscale serve → openab-sb）；沒有分類的新裝置什麼都連不到。
 //
-// 套用前必讀 docs/setup/tailnet-policy.md：
-//   1. 確認 Grok Bot 裝置已帶 custom:grokbot = true（Tailscale 自動設定）。
-//   2. 用 API 替 Muse 裝置設定 custom:muse = true（Muse 不會自動帶屬性）。
-//   3. 把 hosts 的 IP 換成你的 Mac mini，把 tests 的帳號換成你的登入帳號。
-//   順序很重要：屬性沒設好就套用，該 bot 會被當成「人用的裝置」而保有全部權限。
+// 範圍：只約束一般網路連線與 Tailscale SSH。同一使用者裝置之間的 Taildrop 不受 policy
+// 限制，見 docs/setup/tailnet-policy.md「限制」。
+//
+// 套用前必讀 docs/setup/tailnet-policy.md：先替每台人用的裝置設 custom:human、替 Muse 設
+// custom:muse、確認 Grok Bot 帶 custom:grokbot，再把 hosts 與 tests 的佔位值換掉，最後才套用。
 {
-	// Mac mini 的 tailnet IP（tailscale ip -4）。用 host 別名而不是 tag，
-	// 這樣 Mac mini 不會失去擁有者身分（Taildrop、key 到期設定、既有規則都不受影響）。
+	// tailnet IP（tailscale ip -4）。Mac mini 用 host 別名而不是 tag，
+	// 這樣它不會失去擁有者身分（Taildrop、key 到期設定、既有規則都不受影響）。
 	"hosts": {
-		"relay-switchboard": "100.64.0.1",
+		"relay-switchboard": "100.64.0.1", // Mac mini
+		"owner-device":      "100.64.0.2", // 任一台你自己的其他裝置，只給 tests 用
 	},
 
 	// posture 的條件清單要全部成立；srcPosture／defaultSrcPosture 清單是任一成立即可。
 	"postures": {
-		"posture:grokbot": ["custom:grokbot == true"],
-		"posture:muse":    ["custom:muse == true"],
-		"posture:human":   ["custom:grokbot NOT SET", "custom:muse NOT SET"],
+		// 正向標記：沒有 custom:human 的裝置（含新加入、重新授權的 bot）一律不算人用的裝置。
+		// 兩個 NOT SET 是多一層保險：誤把 bot 標成 human 也不會生效。
+		"posture:human":   ["custom:human == true", "custom:grokbot NOT SET", "custom:muse NOT SET"],
+		"posture:grokbot": ["custom:grokbot == true", "custom:human NOT SET"],
+		"posture:muse":    ["custom:muse == true", "custom:human NOT SET"],
 	},
 
-	// 沒寫 srcPosture 的規則一律只放行人用的裝置，兩個 bot 不會繼承。
+	// 沒寫 srcPosture 的規則一律只放行人用的裝置。既有規則若自帶 srcPosture，default 不會
+	// 套用到它，合併時要照文件把 custom:human 加進那條規則用到的 posture。
 	"defaultSrcPosture": ["posture:human"],
 
 	"grants": [
@@ -63,26 +67,74 @@
 
 	// 刻意不放 nodeAttrs 的 "funnel"：switchboard 只開放給 tailnet，不對公開網路。
 
-	// 儲存時 Tailscale 會跑這些測試，任一失敗就拒絕套用。
+	// 儲存時 Tailscale 會跑這些測試，任一失敗就拒絕套用。它們只證明列出的案例，
+	// 不等於證明所有其他連線都被拒絕；改 policy 時要一併補案例。
 	"tests": [
 		{
-			// 人用的裝置：照舊可以連 Mac mini 的任何 port。
-			"src":    "you@example.com",
-			"accept": ["relay-switchboard:443", "relay-switchboard:22"],
+			// 人用的裝置：照舊可以連任何裝置、任何 port。
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:human": true},
+			"accept":          ["relay-switchboard:443", "relay-switchboard:22", "owner-device:22"],
 		},
 		{
-			// Grok Bot：只有 443。
+			// 沒分類的裝置（新加入、重新授權後屬性還沒設）：什麼都連不到。
+			"src":  "you@example.com",
+			"deny": ["relay-switchboard:443", "relay-switchboard:22", "owner-device:443"],
+		},
+		{
+			// Grok Bot：只有 relay-switchboard 的 TCP 443。
 			"src":             "you@example.com",
 			"srcPostureAttrs": {"custom:grokbot": true},
+			"proto":           "tcp",
 			"accept":          ["relay-switchboard:443"],
-			"deny":            ["relay-switchboard:22", "relay-switchboard:8790"],
+			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "owner-device:443", "owner-device:22"],
 		},
 		{
-			// Muse：只有 443。
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:grokbot": true},
+			"proto":           "udp",
+			"deny":            ["relay-switchboard:443", "owner-device:443"],
+		},
+		{
+			// Muse：只有 relay-switchboard 的 TCP 443。
 			"src":             "you@example.com",
 			"srcPostureAttrs": {"custom:muse": true},
+			"proto":           "tcp",
 			"accept":          ["relay-switchboard:443"],
-			"deny":            ["relay-switchboard:22", "relay-switchboard:8790"],
+			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "owner-device:443", "owner-device:22"],
+		},
+		{
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:muse": true},
+			"proto":           "udp",
+			"deny":            ["relay-switchboard:443", "owner-device:443"],
+		},
+		{
+			// bot 被誤標成 human：human posture 的 NOT SET 條件讓它仍然沒有全權。
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:human": true, "custom:grokbot": true},
+			"deny":            ["relay-switchboard:22", "owner-device:443"],
+		},
+	],
+
+	"sshTests": [
+		{
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:human": true},
+			"dst":             ["relay-switchboard"],
+			"check":           ["root"],
+		},
+		{
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:grokbot": true},
+			"dst":             ["relay-switchboard"],
+			"deny":            ["root"],
+		},
+		{
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:muse": true},
+			"dst":             ["relay-switchboard"],
+			"deny":            ["root"],
 		},
 	],
 }
