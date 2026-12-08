@@ -110,25 +110,36 @@ print(hits[0])
 set_attr() {
   auth | curl -fsS -H @- -H 'Content-Type: application/json' \
     -d '{"value": true, "comment": "Agent Relay Hub tailnet policy"}' \
-    "$API/device/$1/attributes/$2"; echo
+    "$API/device/$1/attributes/$2"
+  local rc=$?; echo; return $rc
 }
 
 # del_attr <ID> <屬性>：移除屬性
-del_attr() { auth | curl -fsS -H @- -X DELETE "$API/device/$1/attributes/$2"; echo; }
+del_attr() {
+  auth | curl -fsS -H @- -X DELETE "$API/device/$1/attributes/$2"
+  local rc=$?; echo; return $rc
+}
 
 # show_attrs <ID>：顯示一台裝置的所有屬性
-show_attrs() { auth | curl -fsS -H @- "$API/device/$1/attributes"; echo; }
+show_attrs() {
+  auth | curl -fsS -H @- "$API/device/$1/attributes"
+  local rc=$?; echo; return $rc
+}
 
-# audit：每台裝置的 custom: 屬性
+# audit：每台裝置的 custom: 屬性；任何一台讀取失敗就回傳失敗
 audit() {
-  list_devices | while IFS=$'\t' read -r id short rest; do
+  local out id short rest attrs rc=0
+  out=$(list_devices) || { echo "列出裝置失敗，先不要套用 policy" >&2; return 1; }
+  while IFS=$'\t' read -r id short rest; do
     attrs=$(auth | curl -fsS -H @- "$API/device/$id/attributes" | python3 -I -c '
 import json, sys
 a = json.load(sys.stdin).get("attributes", {})
 print(" ".join(f"{k}={v}" for k, v in sorted(a.items()) if k.startswith("custom:")) or "（無）")
-')
+') || { echo "$short: 讀取屬性失敗" >&2; rc=1; continue; }
     printf '%-24s %s\n' "$short" "$attrs"
-  done
+  done <<< "$out"
+  [ "$rc" -eq 0 ] || echo "有裝置讀取失敗，先不要套用 policy" >&2
+  return "$rc"
 }
 ```
 
@@ -142,7 +153,8 @@ print(" ".join(f"{k}={v}" for k, v in sorted(a.items()) if k.startswith("custom:
 | `curl: (22) ... 403` | 帳號角色不夠（要 Owner 或 Admin） |
 | `command not found` | 第 3 步那段沒有貼完整 |
 
-任何指令出現 `curl: (22)` 都代表 API 拒絕，先停下來，不要繼續往下做。
+任何指令出現 `curl: (22)` 都代表 API 拒絕，函式會回傳失敗，`&&` 串起來的後續指令不會執行。
+看到錯誤就先停下來，不要繼續往下做。
 
 ### 2. 盤點裝置
 
@@ -172,7 +184,7 @@ print(" ".join(f"{k}={v}" for k, v in sorted(a.items()) if k.startswith("custom:
 ```bash
 for name in <MAC_MINI 短名稱> <筆電短名稱> <手機短名稱>; do
   id=$(dev_id "$name") || break
-  printf '%s ' "$name"; set_attr "$id" custom:human
+  printf '%s ' "$name"; set_attr "$id" custom:human || break
 done
 ```
 
@@ -262,7 +274,7 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
 | `postures` | 加入草稿的三個 posture |
 | `defaultSrcPosture` | 現有 policy 沒有這個區段：直接加入。**已經有**：先停下來，告訴 Lead 一起處理（清單是 OR，直接合併會讓 bot 通過） |
 | `grants` 或 `acls` | 刪掉 `*` → `*` 的全開規則，加入草稿的三條 `grants`（`grants` 與 `acls` 可以並存）。其他規則見下方 |
-| `ssh` | 預設那條換成草稿版本；其他每一條都要加上 `"srcPosture": ["posture:human"]` |
+| `ssh` | 預設那條換成草稿版本。其他規則：沒有 `srcPosture` 的加上 `"srcPosture": ["posture:human"]`；已有 `srcPosture` 的 **保留原條件**，照下方做法把 `custom:human == true` 加進它用到的 posture |
 | `nodeAttrs` | 刪掉 `"funnel"`；其他項目保留 |
 | `tests`、`sshTests` | 加入草稿的案例，原有的保留 |
 | `groups`、`tagOwners`、`autoApprovers` 等 | 保留不動 |
@@ -270,7 +282,7 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
 其他既有規則要逐條檢查：
 
 - **沒有 `srcPosture` 的規則**：不用改，`defaultSrcPosture` 會自動限制成只有人用的裝置。
-- **自帶 `srcPosture` 的規則**：不受 `defaultSrcPosture` 約束，bot 只要符合那條規則的 posture
+- **自帶 `srcPosture` 的規則**（`grants`、`acls`、`ssh` 都一樣）：不受 `defaultSrcPosture` 約束，bot 只要符合那條規則的 posture
   就能使用它。把 `"custom:human == true"` 加進它用到的 **posture 條件清單**（清單內是 AND）：
 
   ```jsonc
@@ -311,7 +323,7 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
 | 狀況 | 處理 |
 |---|---|
 | 某一台你自己的裝置連不到 | 在專用終端機 `set_attr <ID> custom:human`，幾秒內恢復 |
-| 很多裝置都出問題 | Access controls 的修改紀錄回到上一版，或貼回第 0 步的備份 |
+| 很多裝置都出問題 | 先照下方「還原」處理，**不要** 直接回到上一版 |
 
 bot 的實際連線由 Lead 在任務 9 驗證。套用完成後告訴 Lead。
 
@@ -350,5 +362,14 @@ bot 本來就需要重新登入時才需要：
 
 ## 還原
 
-- Policy：Access controls 頁面有修改紀錄，可以直接回到上一版，或貼回第 0 步的備份。
-- 屬性：在專用終端機用 `del_attr <ID> <屬性>` 移除。
+**不要直接回到舊 policy。** 舊 policy 若是全開，一還原，已連線的 bot 就立刻恢復全權；posture
+屬性限制不了沒用到它們的舊 policy。依情況處理：
+
+1. **只有幾台你自己的裝置連不到**：不用還原。在專用終端機替它們 `set_attr <ID> custom:human`，
+   幾秒內恢復。
+2. **一定要回到舊 policy**（例如新 policy 擋到你一時查不出原因的連線）：
+   1. 先到 **Machines**，把 Grok Bot 與 Muse 的裝置都 **Remove**（包含舊的 bot 裝置）。
+   2. 再到 Access controls 的修改紀錄回到上一版，或貼回第 0 步的備份。
+   3. 問題查清楚後，從第 1 步重新套用，套用成功後照「套用之後重新授權 bot」讓 bot 重新加入。
+      在新 policy 生效前，不要讓 bot 重新加入。
+3. **移除屬性**：在專用終端機用 `del_attr <ID> <屬性>`。
