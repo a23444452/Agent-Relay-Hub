@@ -1,3 +1,4 @@
+import json
 import tomllib
 from pathlib import Path
 
@@ -18,3 +19,18 @@ def test_codex_relay_uses_token_env_and_tool_allowlist() -> None:
         }
     }
     assert "http_headers_helper" not in config["mcp_servers"]["relay"]
+
+
+def test_kimi_relay_overrides_root_config_with_token_env_and_allowlist() -> None:
+    config = json.loads((ROOT / ".kimi-code" / "mcp.json").read_text(encoding="utf-8"))
+
+    assert config == {
+        "mcpServers": {
+            "relay": {
+                "url": RELAY_URL,
+                "bearerTokenEnvVar": "RELAY_AGENT_TOKEN",
+                "enabledTools": ["room_post", "room_fetch"],
+            }
+        }
+    }
+    assert "headersHelper" not in config["mcpServers"]["relay"]
