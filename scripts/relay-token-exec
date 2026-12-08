@@ -1,5 +1,7 @@
 #!/usr/bin/env -S python3 -I
 
+from __future__ import annotations
+
 import importlib.util
 import os
 import sys
@@ -35,7 +37,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _error("could not read a valid token for the selected role")
     os.environ["RELAY_AGENT_TOKEN"] = token
     try:
-        os.execvp(arguments[0], arguments)
+        os.execvp(arguments[0], arguments)  # noqa: S606
     except OSError:
         return _error("could not start the requested program")
     return 0

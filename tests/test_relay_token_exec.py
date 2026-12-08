@@ -272,3 +272,46 @@ def test_token_module_load_failure_is_one_safe_error(
     assert captured.out == ""
     assert len(captured.err.splitlines()) == 1
     assert "Traceback" not in captured.err
+
+
+SYSTEM_PYTHON = Path("/usr/bin/python3")
+
+
+@pytest.mark.skipif(not SYSTEM_PYTHON.is_file(), reason="system Python is not installed")
+@pytest.mark.parametrize(
+    ("script", "arguments", "expect_failure"),
+    [
+        ("relay-token-exec", [], True),
+        ("herdr-agent", [], True),
+        ("relay-mcp-headers", [], True),
+        ("relay_token_file.py", ["module-check"], False),
+    ],
+)
+def test_scripts_have_one_safe_error_with_system_python_and_empty_environment(
+    script: str, arguments: list[str], expect_failure: bool, tmp_path: Path
+) -> None:
+    module_check = (
+        "import runpy, sys\n"
+        "module = runpy.run_path(sys.argv[1])\n"
+        "try:\n"
+        "    module['read_role_token']('invalid')\n"
+        "except module['TokenError'] as error:\n"
+        "    print(error, file=sys.stderr)\n"
+    )
+    command = [str(SYSTEM_PYTHON), "-I"]
+    if arguments == ["module-check"]:
+        command.extend(["-c", module_check, str(ROOT / "scripts" / script)])
+    else:
+        command.append(str(ROOT / "scripts" / script))
+    result = subprocess.run(  # noqa: S603
+        ["/usr/bin/env", "-i", f"HOME={tmp_path}", "RELAY_ROLE=invalid", *command],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+
+    assert (result.returncode != 0) is expect_failure
+    assert result.stdout == ""
+    assert len(result.stderr.splitlines()) == 1
+    assert "Traceback" not in result.stderr

@@ -1,5 +1,7 @@
 #!/usr/bin/env -S python3 -I
 
+from __future__ import annotations
+
 import importlib.util
 import json
 import os
