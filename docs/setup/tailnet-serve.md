@@ -36,6 +36,7 @@ Serve（**不要**同時啟用 Funnel），指令會自動接著完成。`--bg` 
 ## 驗證
 
 ```bash
+set +x        # 確保沒有開 tracing，否則 token() 展開的 Bearer 會印到螢幕
 HOST=https://$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
 tailscale serve status        # 預期只有 /mcp，並標示 (tailnet only)
 tailscale funnel status       # 同上，不能出現 Funnel on
@@ -52,13 +53,13 @@ token muse | curl -s -H @- -H 'Content-Type: application/json' \
 unset -f token code
 ```
 
-憑證由 Let's Encrypt 簽發，`curl` 不需要 `-k`。
+憑證由 Let's Encrypt 簽發，`curl` 不需要 `-k`。不要把含 token 的輸出或 tracing 紀錄存檔或分享。
 
 ## 關閉與還原
 
 | 動作 | 指令 |
 |---|---|
-| 只關這個入口 | `tailscale serve --https=443 off` |
+| 只關這個入口 | `tailscale serve --bg --https=443 --set-path=/mcp off`，再用 `tailscale serve status` 確認 `/mcp` 已移除 |
 | 清掉所有 serve 設定 | `tailscale serve reset` |
 
 關閉後 bot 連不到 switchboard，聊天室與 bridge 照常在本機運作。
