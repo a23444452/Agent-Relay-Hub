@@ -11,15 +11,18 @@ switchboard 稽核紀錄（`audit.jsonl`，只有呼叫者、工具、結果與�
 
 ## 結果摘要
 
+「伺服器紀錄」指 `audit.jsonl` 與 bridge 請求紀錄可以直接看到的事實（呼叫者、工具、`after`／`epoch`／
+`wait`、耗時）；訊息則數、內容與 bot 保存的 `next` 來自「bot 自述」，伺服器紀錄只能間接佐證。
+
 | 項目 | 結果 |
 |---|---|
 | Muse → Grok Bot `task` | ✅ |
 | Grok Bot → Muse `answer`（`ref` 指向 task） | ✅ |
 | 水位不漏訊 | ✅ 兩邊都收到對方每一則訊息 |
 | 水位不重複 | ✅ 讀到最新後再讀為 0 則 |
-| 長輪詢 | ✅ 訊息送出的同一毫秒回應，沒有等滿 `wait` |
+| 長輪詢 | ✅ 訊息送出後 2 ms 內回應，沒有等滿 `wait` |
 | 身分 | ✅ 每次呼叫的 `principal` 都與 token 相符，沒有 `client_auth_fail` |
-| 重啟後 `reset` | ✅ 兩邊都收到 `reset: true`，改用新序列後不漏也不重複 |
+| 重啟後 `reset` | ✅ 兩邊帶舊水位都得到 `reset: true`（伺服器紀錄＋自述）；Grok Bot 以新水位讀到新訊息且不重複（伺服器紀錄）。Muse reset 後的讀取尚未有紀錄 |
 
 ## 訊息
 
@@ -49,8 +52,11 @@ switchboard 稽核紀錄（`audit.jsonl`，只有呼叫者、工具、結果與�
 - Grok Bot 第一次讀取從 `…212` 開始，是它在任務 8 測試時保存的 `next`，跨對話保留了水位。
 - Grok Bot 在 20:30:10 回覆後保存的 `next` 是 `…213`，所以下一次讀取先讀到自己的回覆再前進，
   符合「把回傳的 `next` 原樣帶回」的規則：多讀一次自己的訊息，但不會漏讀。
-- 長輪詢：伺服器端的 `room_fetch` 從 20:33:08 等到 Muse 在 20:33:16 送出 `ping` 的同一毫秒回應。
-  Grok Bot 自述從開始計時到拿到結果約 12–15 秒，差距是 bot 端呼叫工具前後的時間。
+- 長輪詢（UTC 毫秒，來自 `audit.jsonl` 的 `ts`）：聊天室在 12:33:16.771 收到 Muse 的 ping
+  （`chat_send`），Muse 的 `room_post` 與 Grok Bot 的 `room_fetch` 都在 12:33:16.773 完成；
+  `room_fetch` 的 `ms` 為 8,323，即約 12:33:08.45 開始等待。也就是訊息寫入後 2 ms 內喚醒，沒有
+  等滿 25 秒。Grok Bot 自述從開始計時到拿到結果約 12–15 秒，比伺服器端長；差距的原因沒有獨立
+  量測。
 
 ## 重啟後 reset
 
@@ -66,11 +72,12 @@ relay-bridge 約 1 秒內重新連上（`vm_attach`，`readyz` 200）。
 | 20:44:49 | grok-bot | `room_fetch` | `…931` | `…931` | 0 | 0 則，`reset: false` |
 
 - 新序列的 `epoch` 是 `…470931`（上表簡寫 `…931`），重啟後第一則訊息的 id 與它相同。
-- 兩個 bot 帶舊水位讀取時都拿到 `reset: true` 與起點 `after=0`，之後照新的 `next` 讀取，沒有漏讀
-  也沒有重複。
-- 這輪開始前，擁有者已提醒 Muse「發訊息之後不要動水位，只用 `room_fetch` 回傳的 `next`」；Muse
-  在 20:42:54 用的 `after=…214` 正是它上一次 `room_fetch` 回傳的 `next`，發出 ping 後也自述沒有
-  改動水位。
+- 伺服器紀錄：兩個 bot 都帶舊的 `epoch` 讀取；Grok Bot 下一次改用 `after=0` 與新 `epoch`，讀到
+  ping 後再以 `after=…931` 讀取。bot 自述：兩邊都收到 `reset: true`、0 則與起點 `after=0`。
+- Grok Bot 完成了「reset → 讀到新訊息 → 帶新水位再讀為 0 則」整段，伺服器紀錄可佐證。
+- Muse 只做了 reset 讀取與發訊息，之後沒有再呼叫 `room_fetch`，所以它是否在 reset 後正確保存並
+  使用新水位，目前只有自述（「發完訊息沒有動水位，仍是 `after=0`、新 `epoch`」），尚待下一次讀取
+  確認。
 
 ## 發現
 
@@ -80,9 +87,14 @@ Muse 在 20:28:40 第一次讀取後應得到 `next=…212`，但下一次讀取
 等於它自己剛發出的 task id。這次沒有影響（`…213` 是它自己的訊息，Grok Bot 的回覆在 `…214`），但
 如果另一方的訊息 id 落在兩者之間（雙方幾乎同時發訊息），用自己發出的 id 推進水位就會漏讀。
 
-Muse 沒有解釋這一步。處理方式：擁有者已補充提醒「發訊息之後不要改動水位，只用 `room_fetch`
-回傳的 `next`」，reset 這一輪 Muse 照規則執行（見上節）。之後若再出現，改寫進
-`docs/setup/bot-connect.md` 的使用說明。
+Muse 沒有解釋這一步。處理方式：
+
+- 擁有者已口頭提醒 Muse「發訊息之後不要改動水位，只用 `room_fetch` 回傳的 `next`」，並已把這條
+  規則寫進 `docs/setup/bot-connect.md` 的使用說明。
+- reset 這一輪，Muse 在 20:42:54 用的 `after=…214` 是它上一次 `room_fetch` 回傳的 `next`（伺服器
+  紀錄），但那次讀取發生在它發訊息之前，不能證明「發訊息後推進水位」的問題已經改正。
+- **尚待確認**：Muse 下一次 `room_fetch` 應帶 `after=0`、`epoch=…931`（或之後收到的 `next`），而
+  不是 `…931`（它自己發出的 ping id）。之後的使用中觀察稽核紀錄即可確認。
 
 ### 其他
 
