@@ -1,0 +1,4 @@
+[mcp_servers.relay]
+url = "http://127.0.0.1:8790/mcp/relay"
+bearer_token_env_var = "RELAY_AGENT_TOKEN"
+enabled_tools = ["room_post", "room_fetch"]
