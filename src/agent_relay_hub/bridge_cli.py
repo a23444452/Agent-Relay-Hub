@@ -26,11 +26,12 @@ class Settings:
 
 def load_settings() -> Settings:
     attach_url = os.environ.get("BRIDGE_ATTACH_URL", DEFAULT_ATTACH_URL)
-    _check_attach_url(attach_url)
     secret_path = os.environ.get("BRIDGE_SECRET_FILE")
     if not secret_path:
         raise ConfigurationError("BRIDGE_SECRET_FILE is not configured")
-    return Settings(attach_url, read_secret_file(Path(secret_path).expanduser()))
+    secret = read_secret_file(Path(secret_path).expanduser())
+    _check_attach_url(attach_url, secret)
+    return Settings(attach_url, secret)
 
 
 def main() -> int:
@@ -53,10 +54,24 @@ async def _serve(settings: Settings) -> str:
         return await run_bridge(settings.attach_url, settings.secret, room)
 
 
-def _check_attach_url(url: str) -> None:
-    parsed = urlsplit(url)
+def _check_attach_url(url: str, secret: str) -> None:
+    try:
+        parsed = urlsplit(url)
+        has_forbidden_parts = (
+            parsed.username is not None
+            or parsed.password is not None
+            or bool(parsed.query)
+            or bool(parsed.fragment)
+        )
+        loopback = parsed.hostname in LOOPBACK_HOSTS
+    except ValueError:
+        raise ConfigurationError(
+            "BRIDGE_ATTACH_URL must use wss:// unless it is loopback"
+        ) from None
+    if has_forbidden_parts or secret in url:
+        raise ConfigurationError("BRIDGE_ATTACH_URL must use wss:// unless it is loopback")
     if parsed.scheme == "wss":
         return
-    if parsed.scheme == "ws" and parsed.hostname in LOOPBACK_HOSTS:
+    if parsed.scheme == "ws" and loopback:
         return
     raise ConfigurationError("BRIDGE_ATTACH_URL must use wss:// unless it is loopback")

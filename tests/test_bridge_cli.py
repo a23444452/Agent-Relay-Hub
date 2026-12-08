@@ -60,6 +60,31 @@ def test_non_loopback_plain_ws_is_refused(
     assert "wss://" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "wss://user@switchboard.example/vm/attach",
+        "wss://switchboard.example/vm/attach?token=bridge-cli-secret",
+        "wss://switchboard.example/vm/attach#bridge-cli-secret",
+        "wss://switchboard.example/bridge-cli-secret/vm/attach",
+    ],
+)
+def test_wss_attach_url_rejects_credentials_and_secret(
+    url: str,
+    configured: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("BRIDGE_ATTACH_URL", url)
+
+    assert bridge_cli.main() == bridge_cli.EXIT_CONFIG
+    assert SECRET not in capsys.readouterr().err
+
+
+def test_valid_wss_attach_url_is_accepted() -> None:
+    bridge_cli._check_attach_url("wss://switchboard.example/vm/attach", SECRET)
+
+
 def test_stop_exits_zero_so_launchd_does_not_restart(
     configured: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
