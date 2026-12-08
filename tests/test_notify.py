@@ -15,12 +15,22 @@ from agent_relay_hub.notify import (
     default_notify_state_path,
     deliver_notifications,
     load_settings,
+    main,
     run_notify,
 )
 from agent_relay_hub.state import default_state_path
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_CONTENT = "do-not-forward-this-body-or-ref"
+
+
+@pytest.fixture(autouse=True)
+def configured_hc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    executable = tmp_path / "hc-under-test"
+    executable.write_text("#!/bin/sh\n", encoding="utf-8")
+    executable.chmod(0o755)
+    monkeypatch.setenv("RELAY_HC_PATH", str(executable))
+    return executable
 
 
 def message(
@@ -61,7 +71,7 @@ class FakeHC:
     def __call__(self, argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
         self.kwargs.append(kwargs)
-        if argv[:2] == ["hc", "ls"]:
+        if argv[1] == "ls":
             stdout = json.dumps({"terminals": self.terminals})
             return subprocess.CompletedProcess(argv, self.ls_returncode, stdout, "safe error")
         returncode = self.send_returncodes.pop(0) if self.send_returncodes else 0
@@ -69,7 +79,7 @@ class FakeHC:
 
     @property
     def sent(self) -> list[list[str]]:
-        return [call for call in self.calls if call[:2] == ["hc", "send"]]
+        return [call for call in self.calls if call[1] == "send"]
 
 
 def test_console_script_is_registered() -> None:
@@ -111,6 +121,57 @@ def test_roles_are_comma_separated_and_deduplicated(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead, worker,lead")
 
     assert load_settings().roles == ("lead", "worker")
+
+
+def test_settings_use_absolute_executable_hc_path(
+    configured_hc: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead")
+
+    assert load_settings().hc_path == str(configured_hc)
+
+
+@pytest.mark.parametrize("kind", ["relative", "missing", "not-executable", "directory"])
+def test_invalid_hc_path_is_a_configuration_error(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead")
+    candidate = tmp_path / kind
+    if kind == "relative":
+        monkeypatch.setenv("RELAY_HC_PATH", "bin/hc")
+    else:
+        if kind == "not-executable":
+            candidate.write_text("not executable", encoding="utf-8")
+            candidate.chmod(0o600)
+        elif kind == "directory":
+            candidate.mkdir()
+        monkeypatch.setenv("RELAY_HC_PATH", str(candidate))
+
+    with pytest.raises(ConfigurationError, match="RELAY_HC_PATH"):
+        load_settings()
+
+
+def test_main_rejects_invalid_hc_path_before_starting(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("RELAY_NOTIFY_ROLES", "lead")
+    monkeypatch.setenv("RELAY_HC_PATH", "relative/hc")
+    monkeypatch.delenv("RELAY_BASE_URL", raising=False)
+
+    assert main() == 78
+    assert "RELAY_HC_PATH" in capsys.readouterr().err
+
+
+def test_delivery_uses_configured_hc_with_restricted_path(
+    configured_hc: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+    hc = FakeHC([{"address": "t-lead", "state": "live"}])
+
+    deliver_notifications((message(1),), ("lead",), runner=hc, hc_path=str(configured_hc))
+
+    assert hc.calls[0][0] == str(configured_hc)
+    assert hc.sent[0][0] == str(configured_hc)
 
 
 def test_delivery_filters_messages_and_sends_only_fixed_safe_reminder() -> None:

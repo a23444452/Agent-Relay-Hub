@@ -15,6 +15,8 @@
     <string>http://127.0.0.1:8790</string>
     <key>RELAY_NOTIFY_ROLES</key>
     <string>lead</string>
+    <key>RELAY_HC_PATH</key>
+    <string>__HOME__/.local/bin/hc</string>
     <key>RELAY_NOTIFY_STATE_FILE</key>
     <string>__HOME__/.local/state/agent-relay-hub/relay-notify.json</string>
     <key>RELAY_ROOM_SECRET_FILE</key>

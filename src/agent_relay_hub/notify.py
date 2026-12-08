@@ -6,6 +6,7 @@ import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from agent_relay_hub.client import ConfigurationError, RoomClient, RoomClientError
@@ -29,6 +30,7 @@ Sleep = Callable[[float], Awaitable[None]]
 class Settings:
     roles: tuple[str, ...]
     state_file: Path
+    hc_path: str
 
 
 def default_notify_state_path(room: str) -> Path:
@@ -47,7 +49,15 @@ def load_settings() -> Settings:
         if configured_state
         else default_notify_state_path("relay")
     )
-    return Settings(roles=roles, state_file=state_file)
+    return Settings(roles=roles, state_file=state_file, hc_path=_load_hc_path())
+
+
+def _load_hc_path() -> str:
+    configured = os.environ.get("RELAY_HC_PATH")
+    path = Path(configured).expanduser() if configured else Path.home() / ".local" / "bin" / "hc"
+    if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
+        raise ConfigurationError("RELAY_HC_PATH must be an absolute executable file")
+    return str(path)
 
 
 def deliver_notifications(
@@ -55,6 +65,7 @@ def deliver_notifications(
     roles: Sequence[str],
     *,
     runner: Runner | None = None,
+    hc_path: str = "hc",
 ) -> None:
     runner = runner or subprocess.run
     for role in roles:
@@ -62,8 +73,8 @@ def deliver_notifications(
         if not matching:
             continue
         reminder = _build_reminder(role, matching)
-        for address in _live_targets(role, runner):
-            _send_reminder(address, reminder, runner)
+        for address in _live_targets(role, runner, hc_path):
+            _send_reminder(address, reminder, runner, hc_path)
 
 
 def _messages_for_role(messages: Sequence[RoomMessage], role: str) -> tuple[RoomMessage, ...]:
@@ -85,8 +96,8 @@ def _build_reminder(role: str, messages: Sequence[RoomMessage]) -> str:
     )
 
 
-def _live_targets(role: str, runner: Runner) -> tuple[str, ...]:
-    result = _run_hc(["hc", "ls", "--json", "--label", f"relay-role={role}"], runner)
+def _live_targets(role: str, runner: Runner, hc_path: str) -> tuple[str, ...]:
+    result = _run_hc([hc_path, "ls", "--json", "--label", f"relay-role={role}"], runner)
     if result is None:
         return ()
     if result.returncode != 0:
@@ -109,8 +120,8 @@ def _live_targets(role: str, runner: Runner) -> tuple[str, ...]:
         return ()
 
 
-def _send_reminder(address: str, reminder: str, runner: Runner) -> None:
-    result = _run_hc(["hc", "send", address, reminder], runner)
+def _send_reminder(address: str, reminder: str, runner: Runner, hc_path: str) -> None:
+    result = _run_hc([hc_path, "send", address, reminder], runner)
     if result is not None and result.returncode != 0:
         log.warning("hc send failed for %s with exit code %s", address, result.returncode)
 
@@ -168,10 +179,12 @@ async def run_notify(
     room: RoomClient,
     roles: Sequence[str],
     *,
-    deliver: Deliver = deliver_notifications,
+    deliver: Deliver | None = None,
     delay: float = COALESCE_SECONDS,
     sleep: Sleep = asyncio.sleep,
+    hc_path: str = "hc",
 ) -> None:
+    deliver = deliver or partial(deliver_notifications, hc_path=hc_path)
     batcher = NotificationBatcher(roles, deliver=deliver, delay=delay, sleep=sleep)
     try:
         while True:
@@ -188,7 +201,7 @@ async def run_notify(
 
 async def _serve(settings: Settings) -> None:
     async with RoomClient(state_file=settings.state_file) as room:
-        await run_notify(room, settings.roles)
+        await run_notify(room, settings.roles, hc_path=settings.hc_path)
 
 
 def main() -> int:

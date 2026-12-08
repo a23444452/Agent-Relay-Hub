@@ -27,6 +27,7 @@ def test_notify_launchd_template_uses_secret_file_and_dedicated_state() -> None:
     environment = plist["EnvironmentVariables"]
     assert environment["RELAY_BASE_URL"] == "http://127.0.0.1:8790"
     assert environment["RELAY_NOTIFY_ROLES"] == "lead"
+    assert environment["RELAY_HC_PATH"] == "__HOME__/.local/bin/hc"
     assert environment["RELAY_ROOM_SECRET_FILE"].endswith("/room-relay.secret")
     assert environment["RELAY_NOTIFY_STATE_FILE"].endswith("/relay-notify.json")
     assert "RELAY_ROOM_SECRET" not in environment
