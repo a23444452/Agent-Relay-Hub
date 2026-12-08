@@ -9,13 +9,21 @@ import json
 from typing import Any
 
 from agent_relay_hub import __version__
-from agent_relay_hub.bridge_tools import TOOLS, InvalidParams, Room, UnknownTool, call_tool
+from agent_relay_hub.bridge_tools import (
+    TOOLS,
+    UNTRUSTED_NOTE,
+    InvalidParams,
+    Room,
+    UnknownTool,
+    call_tool,
+)
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_INFO = {"name": "agent-relay-hub-bridge", "version": __version__}
 INSTRUCTIONS = (
     "Relay chat room for Muse and Grok Bot. Use room_post to send and room_fetch to read; "
-    "keep the `next` cursor from room_fetch and pass it back on the following call."
+    "keep the `next` cursor from room_fetch and pass it back on the following call. "
+    + UNTRUSTED_NOTE
 )
 
 PARSE_ERROR = -32700

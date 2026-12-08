@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from agent_relay_hub.models import MAX_ID, FetchResult, Message
 from agent_relay_hub.state import Cursor, WatermarkStore, default_state_path
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
 
 class RoomClientError(Exception):
     pass
@@ -152,8 +154,11 @@ def _validate_base_url(value: str | None, secret: str) -> str:
         raise ConfigurationError("RELAY_BASE_URL is not configured")
     try:
         parsed = urlsplit(value)
+        secure_or_loopback = parsed.scheme == "https" or (
+            parsed.scheme == "http" and parsed.hostname in LOOPBACK_HOSTS
+        )
         valid = (
-            parsed.scheme in {"http", "https"}
+            secure_or_loopback
             and bool(parsed.netloc)
             and parsed.username is None
             and parsed.password is None
@@ -175,9 +180,13 @@ def _validate_room(room: str, secret: str) -> str:
 
 def _resolve_secret(secret_file: str | Path | None) -> str:
     environment_secret = os.environ.get("RELAY_ROOM_SECRET")
+    configured_file = secret_file or os.environ.get("RELAY_ROOM_SECRET_FILE")
+    if environment_secret is not None and configured_file:
+        raise ConfigurationError(
+            "RELAY_ROOM_SECRET and RELAY_ROOM_SECRET_FILE must not both be configured"
+        )
     if environment_secret is not None:
         return _validate_secret(environment_secret)
-    configured_file = secret_file or os.environ.get("RELAY_ROOM_SECRET_FILE")
     if configured_file:
         return read_secret_file(Path(configured_file).expanduser())
     raise ConfigurationError("RELAY_ROOM_SECRET is not configured")
@@ -191,6 +200,9 @@ def read_secret_file(path: Path) -> str:
                 raise ConfigurationError(
                     "The room secret file must be a regular file with mode 600"
                 )
+            if file_stat.st_uid != os.getuid():
+                raise ConfigurationError("The room secret file must be owned by the current user")
+            # ACL inspection has no reliable, portable stdlib API to enforce and test here.
             secret = secret_file.read().strip()
     except ConfigurationError:
         raise

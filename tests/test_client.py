@@ -19,7 +19,7 @@ from agent_relay_hub.models import Message
 from agent_relay_hub.state import Cursor, WatermarkStore
 
 SECRET = "unit-test-secret"  # noqa: S105
-BASE_URL = "http://switchboard.test"
+BASE_URL = "https://switchboard.test"
 TIMESTAMP = "2026-12-07T16:04:32.078976+00:00"
 
 
@@ -258,6 +258,33 @@ async def test_bad_responses_are_sanitized(
     assert SECRET not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "url", ["http://switchboard.test", "http://192.0.2.1:8790", "http://localhost.example"]
+)
+def test_non_loopback_http_base_url_is_rejected(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+
+    with pytest.raises(ConfigurationError) as caught:
+        RoomClient(base_url=url, state_file=tmp_path / "state.json")
+
+    assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "url", ["http://127.0.0.1:8790", "http://[::1]:8790", "http://localhost:8790"]
+)
+def test_loopback_http_base_url_is_accepted(
+    url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+
+    client = RoomClient(base_url=url, state_file=tmp_path / "state.json")
+
+    assert client.cursor == Cursor(after=0, epoch=0)
+
+
 async def test_base_url_room_and_secret_come_from_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -301,19 +328,40 @@ async def test_secret_file_must_have_mode_600(
     assert SECRET not in str(caught.value)
 
 
-def test_environment_secret_takes_precedence_over_file(
+def test_secret_file_must_be_owned_by_current_user(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("RELAY_ROOM_SECRET", raising=False)
+    secret_path = tmp_path / "secret"
+    secret_path.write_text(f"{SECRET}\n", encoding="utf-8")
+    os.chmod(secret_path, 0o600)
+    monkeypatch.setattr(os, "getuid", lambda: secret_path.stat().st_uid + 1)
+
+    with pytest.raises(ConfigurationError, match="owned by the current user") as caught:
+        RoomClient(base_url=BASE_URL, state_file=tmp_path / "state.json", secret_file=secret_path)
+
+    assert SECRET not in str(caught.value)
+
+
+@pytest.mark.parametrize("file_from_environment", [False, True])
+def test_environment_and_file_secret_conflict_is_rejected(
+    file_from_environment: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret_path = tmp_path / "does-not-exist"
     monkeypatch.setenv("RELAY_ROOM_SECRET", SECRET)
+    kwargs: dict[str, object] = {}
+    if file_from_environment:
+        monkeypatch.setenv("RELAY_ROOM_SECRET_FILE", str(secret_path))
+    else:
+        monkeypatch.delenv("RELAY_ROOM_SECRET_FILE", raising=False)
+        kwargs["secret_file"] = secret_path
 
-    client = RoomClient(
-        base_url=BASE_URL,
-        state_file=tmp_path / "state.json",
-        secret_file=tmp_path / "does-not-exist",
-        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"id": 1})),
-    )
+    with pytest.raises(ConfigurationError, match="must not both be configured") as caught:
+        RoomClient(base_url=BASE_URL, state_file=tmp_path / "state.json", **kwargs)
 
-    assert client.cursor == Cursor(after=0, epoch=0)
+    assert SECRET not in str(caught.value)
 
 
 @pytest.mark.parametrize(

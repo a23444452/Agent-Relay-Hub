@@ -88,6 +88,17 @@ def test_next_action_follows_the_contract(
         assert action == expected
 
 
+@pytest.mark.parametrize("name", ["httpx", "httpcore"])
+def test_http_loggers_stay_at_info_even_with_debug_root(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logging.getLogger(), "level", logging.DEBUG)
+
+    logger = logging.getLogger(name)
+    assert logger.level == logging.INFO
+    assert not logger.isEnabledFor(logging.DEBUG)
+
+
 # The fake switchboard logs request headers at DEBUG too; keep its log out of the check.
 quiet_server_log = logging.getLogger("tests.fake_switchboard")
 quiet_server_log.setLevel(logging.INFO)

@@ -32,6 +32,9 @@ log = logging.getLogger("agent_relay_hub.bridge")
 # logger is pinned to INFO so the secret never reaches a log, whatever the root level is.
 socket_log = logging.getLogger("agent_relay_hub.bridge.socket")
 socket_log.setLevel(logging.INFO)
+# Keep HTTP request logging defensive if library versions add headers at DEBUG.
+logging.getLogger("httpx").setLevel(logging.INFO)
+logging.getLogger("httpcore").setLevel(logging.INFO)
 Sleep = Callable[[float], Awaitable[None]]
 
 
