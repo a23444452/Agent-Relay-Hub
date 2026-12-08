@@ -93,14 +93,14 @@ tail -f ~/Library/Logs/openab-sb/notify.log
 
 ```bash
 scripts/herdr-agent lead claude
-# 自訂名稱：第三個位置參數或 --name（1–32 字，限 a-z、0-9、-、_）
-scripts/herdr-agent lead claude lead-main --verbose
+# 自訂名稱：--name 必須放在程式名前（1–32 字，限 a-z、0-9、-、_）
 scripts/herdr-agent lead --name lead-main claude --verbose
 hc ls --json --label relay-role=lead
 ```
 
 `herdr-agent` 未指定名稱時會以短隨機後綴建立 `lead-xxxxxx`，加上 `relay-role=lead`
-標籤。所有角色都經由 repo 內 `relay-token-exec` 的絕對路徑啟動；該 wrapper 驗證角色 token、
+標籤。程式名稱之後的參數全部原樣傳給子程式，包括位置參數與子程式自己的 `--name`。
+所有角色都經由 repo 內 `relay-token-exec` 的絕對路徑啟動；該 wrapper 驗證角色 token、
 設定 `RELAY_AGENT_TOKEN` 後才 exec 程式，token 不進 argv。`hc run --no-parent` 讓角色終端機
 成為獨立工作階段，不會隨呼叫端結束而被關閉。為避免 `env` 誤把程式名解析成環境指派，
 `<program>` 為 `NAME=value` 形式時會拒絕啟動；`grok` 只能以 `scout` 角色啟動。可從 Herdr 的
@@ -137,15 +137,15 @@ launchctl kickstart -k "gui/$(id -u)/dev.agent-relay-hub.notify"
 ```
 
 這只重啟 notify，不重啟 switchboard。四個角色的待送摘要各自保存與清除；重啟後會先補送
-尚未成功送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> <program> [name] [args...]`，
+尚未成功送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> [--name <name>] <program> [args...]`，
 各自帶入正確的 `RELAY_ROLE` 與 `relay-role` 標籤。
 
 各角色都用 `herdr-agent` 啟動，讓 `relay-token-exec` 先完成 token 驗證：
 
 ```bash
-scripts/herdr-agent reviewer codex reviewer-relay
-scripts/herdr-agent worker kimi worker-relay
-scripts/herdr-agent scout grok scout-relay
+scripts/herdr-agent reviewer --name reviewer-relay codex
+scripts/herdr-agent worker --name worker-relay kimi
+scripts/herdr-agent scout --name scout-relay grok
 ```
 
 ### Codex（reviewer）

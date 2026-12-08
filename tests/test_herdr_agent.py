@@ -158,20 +158,9 @@ def test_hc_start_failure_has_one_safe_error_line(
     assert "local fake failure" not in captured.err
 
 
-@pytest.mark.parametrize(
-    ("argv", "expected_name", "program_argv"),
-    [
-        (["lead", "claude", "lead-main", "--verbose"], "lead-main", ["claude", "--verbose"]),
-        (["lead", "--name", "lead-opt", "claude"], "lead-opt", ["claude"]),
-        (["lead", "claude", "--name", "lead-opt"], "lead-opt", ["claude"]),
-        (["lead", "claude", "a" * 32], "a" * 32, ["claude"]),
-    ],
-)
-def test_custom_terminal_name_positional_or_option(
-    argv: list[str],
-    expected_name: str,
-    program_argv: list[str],
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("name", ["lead-opt", "a" * 32])
+def test_custom_terminal_name_option_before_program(
+    name: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     launcher = load_launcher()
     calls: list[list[str]] = []
@@ -182,12 +171,45 @@ def test_custom_terminal_name_positional_or_option(
 
     monkeypatch.setattr(launcher.subprocess, "run", run)
 
-    assert launcher.main(argv) == 0
+    assert launcher.main(["lead", "--name", name, "claude", "--verbose"]) == 0
     command = calls[0]
     assert "--no-parent" in command
-    assert command[5] == expected_name
+    assert command[5] == name
     env_index = command.index("env")
-    assert command[env_index + 1 :] == ["RELAY_ROLE=lead", str(TOKEN_EXEC), *program_argv]
+    assert command[env_index + 1 :] == [
+        "RELAY_ROLE=lead",
+        str(TOKEN_EXEC),
+        "claude",
+        "--verbose",
+    ]
+
+
+def test_program_arguments_including_name_are_forwarded_verbatim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    launcher = load_launcher()
+    calls: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(launcher.subprocess, "run", run)
+    monkeypatch.setattr(launcher.secrets, "token_hex", lambda length: "abc123")
+
+    assert launcher.main(["reviewer", "codex", "resume", "x", "--name", "child"]) == 0
+    command = calls[0]
+    assert command[5] == "reviewer-abc123"
+    env_index = command.index("env")
+    assert command[env_index + 1 :] == [
+        "RELAY_ROLE=reviewer",
+        str(TOKEN_EXEC),
+        "codex",
+        "resume",
+        "x",
+        "--name",
+        "child",
+    ]
 
 
 @pytest.mark.parametrize("name", ["", "Lead", "bad.name", "bad/name", "with space", "a" * 33])
@@ -201,7 +223,7 @@ def test_invalid_custom_terminal_name_is_rejected(
 
     monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
 
-    assert launcher.main(["lead", "claude", name]) != 0
+    assert launcher.main(["lead", "--name", name, "claude"]) != 0
     captured = capsys.readouterr()
     assert len(captured.err.splitlines()) == 1
     if name:

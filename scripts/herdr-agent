@@ -9,7 +9,7 @@ from pathlib import Path
 
 ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
 TOKEN_EXEC = Path(__file__).resolve().parents[1] / "scripts" / "relay-token-exec"
-USAGE = "usage: herdr-agent <role> [--name <name>] <program> [name] [args...]"
+USAGE = "usage: herdr-agent <role> [--name <name>] <program> [args...]"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -57,7 +57,6 @@ def _parse_arguments(arguments: list[str]) -> tuple[str, str | None, list[str]]:
         raise ValueError(USAGE)
     program = arguments[index]
     program_args = arguments[index + 1 :]
-    name, program_args = _extract_trailing_name(name, program_args)
     if name is not None and not re.fullmatch(r"[a-z0-9_-]{1,32}", name):
         raise ValueError("terminal name must be 1-32 characters of a-z, 0-9, - or _")
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", program):
@@ -66,17 +65,6 @@ def _parse_arguments(arguments: list[str]) -> tuple[str, str | None, list[str]]:
         raise ValueError("grok must be launched with the scout role")
     return role, name, [program, *program_args]
 
-
-def _extract_trailing_name(
-    name: str | None, program_args: list[str]
-) -> tuple[str | None, list[str]]:
-    if program_args and program_args[0] == "--name":
-        if name is not None or len(program_args) < 2:
-            raise ValueError(USAGE)
-        return program_args[1], program_args[2:]
-    if name is None and program_args and not program_args[0].startswith("-"):
-        return program_args[0], program_args[1:]
-    return name, program_args
 
 
 def _error(message: str) -> int:
