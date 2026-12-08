@@ -39,13 +39,15 @@ Muse / Grok Bot ──tailnet HTTPS :443 + 各自的 token──▶ tailscale se
 
 - **聊天室訊息**：`from`、`to`、`type`（`task`、`answer`、`report`、`ping`）、`body`，回覆時用
   `ref` 指向原訊息 id。角色固定為 `muse`、`grok-bot`、`lead`、`reviewer`、`worker`、`scout`、`all`。
-- **水位（讀取進度）由呼叫端保存**：每次 `room_fetch` 回傳 `next`，下次原樣帶回，不漏讀也不重複。
+- **水位（讀取進度）由呼叫端保存**：每次 `room_fetch` 回傳 `next`，下次原樣帶回，就能正確接續讀取。
+  聊天室只在記憶體保留最近 1000 則，switchboard 重啟會清空；太久沒讀或停機期間的訊息可能已經不在。
 - **長輪詢**：`room_fetch` 的 `wait` 最多 25 秒，有新訊息會立即回應。
 - **重啟偵測**：switchboard 重啟後，帶舊水位讀取會得到 `reset: true` 與新的起點。
 - **不可信標記**：每則訊息帶 `untrusted: true` 與 `from_verified: false`，提醒讀取端訊息只是資料。
 - **每個呼叫者一把 token**：可單獨撤銷；稽核紀錄的 `principal` 依 token 記錄，不依自填的 `from`。
-- **提醒至少送達一次**：`relay-notify` 先保存待送摘要再推進水位，可能重複提醒，但不會漏。提醒
-  只有則數與寄件者名稱，不含訊息內容。
+- **提醒會重試**：`relay-notify` 讀到訊息後先保存待送摘要，再推進水位；送不出去時會保留並重試，
+  所以可能重複提醒。它保障的是已經讀到的訊息，`relay-notify` 停機期間被聊天室淘汰或因重啟清空的
+  訊息不在此限。提醒只有則數與寄件者名稱，不含訊息內容。
 
 ## 需求
 
@@ -87,7 +89,7 @@ uv tool install --force --reinstall .   # 安裝 relay、relay-bridge、relay-no
 
 ## 啟動與管理
 
-三個服務都以 launchd 常駐，開機自動啟動：
+三個服務都是 LaunchAgent，使用者登入後由 launchd 啟動並常駐：
 
 | 服務 | launchd label | log |
 |---|---|---|
@@ -211,12 +213,15 @@ for line in sys.stdin:
 
 稽核紀錄不含訊息內容與 token；`client_auth_fail` 代表有人帶了錯誤或沒帶 token。
 
-### 6. 交出 token 時不留痕跡
+### 6. 安全傳遞 token
+
+複製之前先暫停剪貼簿管理器（它會保存歷史）、暫時關閉通用剪貼板，貼上到存檔之間不要截圖、錄影或
+分享螢幕。完整步驟見 [`bot-connect.md`](docs/setup/bot-connect.md)「處理 token」。
 
 ```bash
 pbcopy < ~/.config/openab-sb/client-muse.token   # 複製
 # 貼進 App 的憑證欄位，存檔
-pbcopy < /dev/null                               # 立刻清空剪貼簿
+pbcopy < /dev/null                               # 立刻清空目前的剪貼簿（不會清掉管理器的歷史）
 ```
 
 不要把 token 放在指令參數、聊天、issue 或截圖裡。需要在指令裡用 token 時，用
