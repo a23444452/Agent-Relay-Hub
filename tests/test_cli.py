@@ -90,18 +90,31 @@ def test_post_requires_sender_without_environment_default(
     assert client.posted == []
 
 
+@pytest.mark.parametrize(
+    ("invalid_sender", "forbidden_echo"),
+    [
+        ("bogus-sender-7f3a", "bogus-sender-7f3a"),
+        ("", "''"),
+        ("   ", "'   '"),
+    ],
+)
 def test_invalid_relay_from_is_an_argparse_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    invalid_sender: str,
+    forbidden_echo: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     client = FakeRoomClient()
     monkeypatch.setattr(cli, "RoomClient", lambda: client)
-    monkeypatch.setenv("RELAY_FROM", "not-an-actor")
+    monkeypatch.setenv("RELAY_FROM", invalid_sender)
 
     with pytest.raises(SystemExit) as caught:
         cli.main(["post", "--to", "muse", "--type", "task", "--body", "hello"])
 
+    error = capsys.readouterr().err
     assert caught.value.code == 2
-    assert "RELAY_FROM" in capsys.readouterr().err
+    assert "RELAY_FROM" in error
+    assert forbidden_echo not in error
     assert client.posted == []
 
 
