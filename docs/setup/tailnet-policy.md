@@ -247,7 +247,7 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
 | `100.64.0.1` | Mac mini 的 IPv4 | 在 Mac mini 執行 `tailscale ip -4` |
 | `fd7a:115c:a1e0::1` | Mac mini 的 IPv6 | 在 Mac mini 執行 `tailscale ip -6` |
 | `100.64.0.2` | 任一台你自己其他裝置的 IPv4 | `tailscale status` 第一欄，或 **Machines** 頁面 |
-| `you@example.com`（共 10 處） | 你的 Tailscale 登入帳號 | Admin console → **Users** |
+| `you@example.com`（共 12 處） | 你的 Tailscale 登入帳號 | Admin console → **Users** |
 
 `you@example.com` 用編輯器的「全部取代」一次換掉，避免漏掉。
 
@@ -296,6 +296,11 @@ cp config/tailnet-policy.example.hujson ~/Documents/tailnet-policy-new.hujson
   通過。
 - **以 `*`、IP 或網段為來源的規則**：會放行分享進來的節點與子網路由後面的裝置，posture 管不到
   它們。確認那是你要的。
+
+**替保留下來的規則補測試。** 範例的 `tests` 只證明範例裡的規則。每保留一條既有規則（尤其是自帶
+`srcPosture`、或來源是 `*`、IP、網段的規則），就在 `tests` 加一個案例：帶 bot 的屬性
+（`{"custom:grokbot": true}`、`{"custom:muse": true}`），對那條規則的目的地預期 `deny`。這樣日後
+有人改壞那條規則，儲存時就會失敗。
 
 改完按 **Save**。Tailscale 會先檢查語法並執行所有 `tests` 與 `sshTests`，任一失敗就不會套用，
 現有 policy 維持原狀。常見的失敗：

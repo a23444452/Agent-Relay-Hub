@@ -117,6 +117,19 @@
 			"srcPostureAttrs": {"custom:human": true, "custom:grokbot": true},
 			"deny":            ["relay-switchboard:22", "owner-device:443"],
 		},
+		{
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:human": true, "custom:muse": true},
+			"deny":            ["relay-switchboard:22", "owner-device:443"],
+		},
+		{
+			// 兩個 bot 屬性同時存在：兩個 bot posture 都不要求另一個屬性 NOT SET，所以仍只到 443。
+			"src":             "you@example.com",
+			"srcPostureAttrs": {"custom:grokbot": true, "custom:muse": true},
+			"proto":           "tcp",
+			"accept":          ["relay-switchboard:443"],
+			"deny":            ["relay-switchboard:22", "owner-device:443"],
+		},
 	],
 
 	"sshTests": [
