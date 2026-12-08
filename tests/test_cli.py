@@ -8,9 +8,12 @@ from agent_relay_hub.models import FetchResult, Message
 
 
 class FakeRoomClient:
-    def __init__(self, *, post_id: int = 77, error: Exception | None = None) -> None:
+    def __init__(
+        self, *, post_id: int = 77, error: Exception | None = None, sender: str = "muse"
+    ) -> None:
         self.post_id = post_id
         self.error = error
+        self.sender = sender
         self.posted: list[Message] = []
         self.waits: list[int] = []
 
@@ -38,7 +41,7 @@ class FakeRoomClient:
                 "messages": [
                     {
                         "id": 2,
-                        "from": "muse",
+                        "from": self.sender,
                         "to": "worker",
                         "type": "answer",
                         "ref": "1",
@@ -148,8 +151,22 @@ def test_fetch_outputs_json_lines_and_wait(
         "ref": "1",
         "body": "完成",
         "ts": "2026-12-07T16:04:32.078976+00:00",
+        "contract_valid": True,
     }
     assert client.waits == [7]
+
+
+def test_fetch_marks_noncontract_messages(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = FakeRoomClient(sender="external-user")
+    monkeypatch.setattr(cli, "RoomClient", lambda: client)
+
+    assert cli.main(["fetch"]) == 0
+
+    output = json.loads(capsys.readouterr().out)
+    assert output["from"] == "external-user"
+    assert output["contract_valid"] is False
 
 
 def test_cli_errors_are_concise(

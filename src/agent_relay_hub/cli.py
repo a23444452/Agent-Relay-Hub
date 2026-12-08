@@ -38,7 +38,8 @@ async def _run(argv: Sequence[str] | None) -> int:
         else:
             result = await client.fetch(wait=arguments.wait)
             for message in result.messages:
-                _write_json(message.model_dump(by_alias=True, mode="json"))
+                view = message.model_dump(by_alias=True, mode="json")
+                _write_json({**view, "contract_valid": message.contract_valid})
     return 0
 
 
