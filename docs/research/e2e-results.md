@@ -21,8 +21,8 @@ switchboard 稽核紀錄（`audit.jsonl`，只有呼叫者、工具、結果與�
 | 水位不漏訊 | ✅ 兩邊都收到對方每一則訊息 |
 | 水位不重複 | ✅ 讀到最新後再讀為 0 則 |
 | 長輪詢 | ✅ 訊息送出後 2 ms 內回應，沒有等滿 `wait` |
-| 身分 | ✅ 每次呼叫的 `principal` 都與 token 相符，沒有 `client_auth_fail` |
-| 重啟後 `reset` | ✅ 兩邊帶舊水位都得到 `reset: true`（伺服器紀錄＋自述）；Grok Bot 以新水位讀到新訊息且不重複（伺服器紀錄）。Muse reset 後的讀取尚未有紀錄 |
+| 身分 | ✅ 每次呼叫的 `principal` 都與 token 相符，測試期間沒有 `client_auth_fail` |
+| 重啟後 `reset` | ✅ 兩邊帶舊水位都得到 `reset: true`（伺服器紀錄＋自述）；Grok Bot 以新水位讀到新訊息且不重複（伺服器紀錄）；Muse 下一次讀取帶 `after=0` 與新 `epoch`（伺服器紀錄） |
 
 ## 訊息
 
@@ -70,14 +70,19 @@ relay-bridge 約 1 秒內重新連上（`vm_attach`，`readyz` 200）。
 | 20:44:04 | muse | `room_post` | — | — | — | 發出 ping `…931`（E2E-2017 reset 之後）；水位不動 |
 | 20:44:45 | grok-bot | `room_fetch` | 0 | `…931`（新） | 10 | 1 則：`…931` ping；存 `next=…931／…931` |
 | 20:44:49 | grok-bot | `room_fetch` | `…931` | `…931` | 0 | 0 則，`reset: false` |
+| 22:29:18 | grok-bot | `room_fetch` | `…931` | `…931` | 0 | （追加確認，見下） |
+| 22:29:59 | muse | `room_fetch` | 0 | `…931` | 0 | （追加確認，見下） |
 
 - 新序列的 `epoch` 是 `…470931`（上表簡寫 `…931`），重啟後第一則訊息的 id 與它相同。
 - 伺服器紀錄：兩個 bot 都帶舊的 `epoch` 讀取；Grok Bot 下一次改用 `after=0` 與新 `epoch`，讀到
   ping 後再以 `after=…931` 讀取。bot 自述：兩邊都收到 `reset: true`、0 則與起點 `after=0`。
 - Grok Bot 完成了「reset → 讀到新訊息 → 帶新水位再讀為 0 則」整段，伺服器紀錄可佐證。
-- Muse 只做了 reset 讀取與發訊息，之後沒有再呼叫 `room_fetch`，所以它是否在 reset 後正確保存並
-  使用新水位，目前只有自述（「發完訊息沒有動水位，仍是 `after=0`、新 `epoch`」），尚待下一次讀取
-  確認。
+- Muse 在 reset 讀取與發訊息之後，到 22:29:59 才再呼叫 `room_fetch`。那次帶 `after=0`、
+  `epoch=…931`（伺服器紀錄），與它的自述「發完訊息沒有動水位」一致，沒有拿自己發出的 ping id 當
+  `after`。
+- 22:29 的兩次讀取是在任務 10 的安全修正重新部署 bridge（21:31）之後做的，同時確認新版回應（每則訊息
+  多了 `untrusted`、`from_verified`）兩個 bot 都能讀取：兩次 `outcome` 都是 `ok`。兩個 bot 這次沒有
+  貼回自述，讀到幾則只能從回應大小推測（Muse 725 bytes、Grok Bot 526 bytes），不列為結論。
 
 ## 發現
 
@@ -93,11 +98,14 @@ Muse 沒有解釋這一步。處理方式：
   規則寫進 `docs/setup/bot-connect.md` 的使用說明。
 - reset 這一輪，Muse 在 20:42:54 用的 `after=…214` 是它上一次 `room_fetch` 回傳的 `next`（伺服器
   紀錄），但那次讀取發生在它發訊息之前，不能證明「發訊息後推進水位」的問題已經改正。
-- **尚待確認**：Muse 下一次 `room_fetch` 應帶 `after=0`、`epoch=…931`（或之後收到的 `next`），而
-  不是 `…931`（它自己發出的 ping id）。之後的使用中觀察稽核紀錄即可確認。
+- **已確認**：Muse 下一次 `room_fetch`（22:29:59）帶的是 `after=0`、`epoch=…931`，不是 `…931`
+  （它自己發出的 ping id）。發訊息後推進水位的問題這次沒有再出現；之後仍可從稽核紀錄持續觀察。
 
 ### 其他
 
 - 所有呼叫都在 10 ms 內完成（長輪詢除外），遠低於 Muse 端約 45 秒與 switchboard 60 秒的逾時。
 - 稽核紀錄不含訊息內容與 token；bridge 請求紀錄只有查詢參數。
 - `tools/list` 不寫入稽核紀錄，確認接入要看 `room_fetch` 等工具呼叫。
+- 20:56:59 的 2 筆 `client_auth_fail` 與 2 筆 `chat_auth_fail` 不屬於這次測試，是 Scout 安全審查不帶
+  token 的探測（見 `docs/research/security-review.md`），沒有任何一筆成功的呼叫。之後的實測要先告知，
+  見 `AGENTS.md`「對執行中服務的實測」。
