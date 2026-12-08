@@ -32,7 +32,7 @@
 | 9 | 端對端驗證：Muse → Grok Bot `task`、Grok Bot → Muse `answer`；驗證水位不漏訊、重啟後 `reset` 正確處理；結果寫入 `docs/research/e2e-results.md` | Lead | `lead/e2e-verify` | 8 | ✅ | 真實 Muse↔Grok Bot 往返、水位不漏不重複、長輪詢通過；重啟後兩邊都收到 reset，Grok Bot 以新水位讀取正確。發現 Muse 曾用自己發出的 id 推進水位，規則已補進使用說明；Muse reset 後下一次讀取帶 `after=0` 與新 `epoch`，本次確認未以自己發出的 id 推進水位。詳見 `docs/research/e2e-results.md` |
 | 10 | 安全審查：secret 管理、公開曝露風險、`from` 自填不可當授權、prompt injection 防護、audit 不記錄訊息內容 | Scout | `scout/security-review` | 3, 4 | ✅ | 審查見 `docs/research/security-review.md`。無 CRITICAL／HIGH。`from` 未綁 token 是已知限制，不擴大 token 的工具權限；房間本文能否越出房間工具尚未驗證。serve 只開 `/mcp`、無 Funnel、secret 檔 600、現行 audit 不含訊息本文與 token。 後續已修並合併：文件 `lead/security-docs`、程式 `kimi/security-fixes`（Reviewer：可合併；160 passed，覆蓋率 96%），bridge 已重新部署。ACL 檢查未做（無可靠 API）。 |
 | 11 | 審查任務 2–7、9 的所有 diff | Reviewer | — | 各任務完成時 | 📋 | CRITICAL / HIGH 必修 |
-| 12 | （選做）讓 Herdr 內四個本機 agent 也加入 `relay` 聊天室 | Worker | `kimi/herdr-agents-join` | 5, 9 | 📋 | 第二輪 |
+| 12 | （選做）讓 Herdr 內本機 agent 加入 `relay` 聊天室。第一階段只試 Lead 角色：Claude Code 以專案 `.mcp.json` 經 `127.0.0.1:8790/mcp/relay` 連線，`headersHelper` 依 `RELAY_ROLE` 讀該角色 token；`relay-notify` 常駐服務長輪詢聊天室，寄給該角色或 `all` 的新訊息只以固定提醒 `hc send` 到標籤 `relay-role=<角色>` 的終端機，不轉送內容；啟動腳本 `scripts/herdr-agent` | Worker（程式）、擁有者（lead token） | `kimi/herdr-agents-join` | 5, 9 | 🚧 | 第一階段：Lead。switchboard 不把呼叫者傳給 bridge，`from` 仍無法驗證，靠稽核紀錄的 `principal` 追查 |
 
 負責欄填角色：Lead（Opus 5.5）、Reviewer（GPT-6.1-Sol）、Worker（Kimi K3.1 Pro）、Scout（Grok 4.7）；「擁有者」指需要本人操作的步驟。
 
