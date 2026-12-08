@@ -38,7 +38,8 @@ async def _run(argv: Sequence[str] | None) -> int:
         else:
             result = await client.fetch(wait=arguments.wait)
             for message in result.messages:
-                _write_json(message.model_dump(by_alias=True, mode="json"))
+                view = message.model_dump(by_alias=True, mode="json")
+                _write_json({**view, "contract_valid": message.contract_valid})
     return 0
 
 
@@ -47,10 +48,13 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
 
     post = commands.add_parser("post")
+    sender_default = os.environ.get("RELAY_FROM")
     post.add_argument(
         "--from",
         dest="sender",
-        default=os.environ.get("RELAY_FROM", "worker"),
+        default=sender_default,
+        required=sender_default is None,
+        type=_actor,
         choices=get_args(Actor),
     )
     post.add_argument("--to", required=True, choices=get_args(Actor))
@@ -61,6 +65,15 @@ def _parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("fetch")
     fetch.add_argument("--wait", type=_wait, default=25)
     return parser
+
+
+def _actor(value: str) -> str:
+    if value not in get_args(Actor):
+        actors = ", ".join(get_args(Actor))
+        raise argparse.ArgumentTypeError(
+            f"must be a valid Actor; set --from or RELAY_FROM to one of: {actors}"
+        )
+    return value
 
 
 def _wait(value: str) -> int:
