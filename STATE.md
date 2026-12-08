@@ -34,11 +34,11 @@
 - **Alternatives Considered:** TypeScript（Node + `ws` + `zod`）；Rust（與 openab-sb 同語言，但開發成本較高）
 - **Trade-offs:** 需在 Mac mini 上維護 Python 執行環境；橋接服務的 `room_fetch` 長輪詢必須小於 switchboard 的單次工具呼叫逾時（預設 60 s），約定 `wait` ≤ 25 s
 
-- **Decision:** Tailnet 權限用 posture 隔開 bot：Grok Bot（`custom:grokbot`，Tailscale 自動設定）與 Muse（`custom:muse`，擁有者用 API 設定）只能連 Mac mini 的 `tcp:443`；`defaultSrcPosture` 為 `posture:human`；Mac mini 以 `hosts` 別名 `relay-switchboard` 指定，不加 tag
+- **Decision:** Tailnet 權限採預設拒絕的 posture：擁有者的裝置用 API 標 `custom:human`，`defaultSrcPosture` 為 `posture:human`；Grok Bot（`custom:grokbot`，Tailscale 自動設定）與 Muse（`custom:muse`，擁有者用 API 設定）只能連 Mac mini 的 `tcp:443`；未分類的新裝置沒有權限；Mac mini 以 `hosts` 別名 `relay-switchboard` 指定，不加 tag
 - **Date:** 2026-12-08
-- **Rationale:** `tailscale status` 顯示兩個 bot 都以擁有者的使用者身分加入、沒有 tag，預設會繼承全部權限；Muse 不帶 `custom:grokbot`，若只照官方 Grok Bot 範例寫，Muse 會被當成人用的裝置。擁有者已升級 Premium，可用自訂 posture 屬性
+- **Rationale:** `tailscale status` 顯示兩個 bot 都以擁有者的使用者身分加入、沒有 tag，預設會繼承全部權限；Muse 不帶 `custom:grokbot`，若只照官方 Grok Bot 範例寫，Muse 會被當成人用的裝置；以「沒有 bot 屬性」判定人用裝置，新加入或重新授權的 bot 在屬性設好前會有全權（Reviewer HIGH），所以改用正向標記。擁有者已升級 Premium，可用自訂 posture 屬性
 - **Alternatives Considered:** 替兩個 bot 與 Mac mini 加 tag（會移除使用者身分，Mac mini 是日常機器，影響 Taildrop、key 到期與既有規則；bot 重新授權後 tag 是否保留也未知）
-- **Trade-offs:** Muse 重新登入 connector 會變成新裝置，`custom:muse` 必須重設，否則它會回到人用裝置的權限；`hosts` 別名綁 IP，Mac mini 換 IP 時要更新 policy
+- **Trade-offs:** 擁有者每加一台新裝置都要設 `custom:human` 才有權限；Muse 重新登入 connector 會變成新裝置，要重設 `custom:muse` 才連得到 switchboard（期間沒有權限，不是全權）；同一使用者間的 Taildrop 不受 policy 限制；`hosts` 別名綁 IP，Mac mini 換 IP 時要更新 policy
 
 ## Technical Constraints
 
