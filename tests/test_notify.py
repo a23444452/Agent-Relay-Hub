@@ -286,7 +286,7 @@ def test_hc_list_failure_or_bad_json_does_not_interrupt(
     assert PRIVATE_CONTENT not in caplog.text
 
 
-async def test_batcher_coalesges_a_window_and_never_repeats_a_batch() -> None:
+async def test_batcher_coalesces_send_window_and_close_cancels_pending_send() -> None:
     deliveries: list[tuple[RoomMessage, ...]] = []
 
     def deliver(batch: Sequence[RoomMessage], roles: Sequence[str]) -> None:
@@ -294,19 +294,20 @@ async def test_batcher_coalesges_a_window_and_never_repeats_a_batch() -> None:
         deliveries.append(tuple(batch))
 
     batcher = NotificationBatcher(("lead",), deliver=deliver, delay=0.02)
-    await batcher.add((message(1),))
-    await batcher.add((message(2), message(3)))
+    batcher.schedule()
+    batcher.schedule()
     await asyncio.sleep(0.1)
 
-    assert len(deliveries) == 1
-    assert [item.id for item in deliveries[0]] == [1, 2, 3]
+    assert deliveries == [()]
     await asyncio.sleep(0.05)
-    assert len(deliveries) == 1
+    assert deliveries == [()]
 
-    await batcher.add((message(4),))
+    batcher.schedule()
+    await asyncio.sleep(0.1)
+    assert deliveries == [(), ()]
+    batcher.schedule()
     await batcher.aclose()
-    assert len(deliveries) == 2
-    assert [item.id for item in deliveries[1]] == [4]
+    assert deliveries == [(), ()]
 
 
 class StopRoom(Exception):
@@ -338,22 +339,21 @@ def result(*, reset: bool = False) -> FetchResult:
     )
 
 
-async def test_run_notify_delivers_messages_from_a_reset_page_once(
+async def test_run_notify_persists_reset_page_before_delayed_delivery(
     summary_store: SummaryStore,
 ) -> None:
     room = FakeRoom([result(reset=True), StopRoom()])
     deliveries: list[tuple[RoomMessage, ...]] = []
 
     def deliver(batch: Sequence[RoomMessage], roles: Sequence[str]) -> None:
-        if batch:
-            deliveries.append(tuple(batch))
+        deliveries.append(tuple(batch))
 
     with pytest.raises(StopRoom):
         await run_notify(room, ("lead",), store=summary_store, deliver=deliver, delay=0)
 
     assert room.waits == [25, 25]
-    assert len(deliveries) == 1
-    assert [item.id for item in deliveries[0]] == [1]
+    assert deliveries == [()]
+    assert summary_store.load()["lead"].count == 1
 
 
 async def test_run_notify_retries_room_errors_without_logging_content(

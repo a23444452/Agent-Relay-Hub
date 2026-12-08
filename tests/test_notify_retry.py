@@ -3,6 +3,7 @@ import json
 import os
 import stat
 import subprocess
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -217,4 +218,44 @@ def test_summary_count_is_capped_in_reminder_but_not_in_storage(tmp_path: Path) 
     assert store.load()["lead"].count == 100
     deliver_notifications((), ("lead",), store=store, runner=hc)
     assert "有 99+ 則" in hc.sent[1][3]
+    assert store.load() == {}
+
+
+class BlockingRoom:
+    def __init__(self, result: FetchResult) -> None:
+        self.result = result
+        self.waiting = asyncio.Event()
+
+    async def fetch(self, wait: int = 25) -> FetchResult:
+        if self.result is not None:
+            result = self.result
+            self.result = None
+            return result
+        self.waiting.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+
+async def test_abort_after_fetch_before_delayed_send_is_replayed_on_restart(
+    tmp_path: Path,
+) -> None:
+    store = SummaryStore(tmp_path / "pending.json")
+    room = BlockingRoom(page([message(1)]))
+    hc = FakeHC({"lead": [{"address": "t-lead", "state": "live"}]})
+    task = asyncio.create_task(run_notify(room, ("lead",), store=store, runner=hc, delay=0.2))
+    await asyncio.wait_for(room.waiting.wait(), timeout=1)
+
+    task.cancel()
+    await asyncio.sleep(0)
+    try:
+        assert store.load()["lead"].count == 1
+        assert hc.sent == []
+    finally:
+        with suppress(asyncio.CancelledError):
+            await task
+
+    with pytest.raises(StopRoom):
+        await run_notify(FakeRoom([]), ("lead",), store=store, runner=hc, delay=0)
+
+    assert len(hc.sent) == 1
     assert store.load() == {}

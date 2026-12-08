@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -86,10 +87,7 @@ def deliver_notifications(
 ) -> None:
     runner = runner or subprocess.run
     with store.locked():
-        summaries = store.load()
-        updated = _merge_messages(summaries, messages, roles)
-        if updated != summaries:
-            store.save(updated)
+        updated = persist_notifications(messages, roles, store)
         for role in roles:
             summary = updated.get(role)
             if summary is None:
@@ -101,6 +99,17 @@ def deliver_notifications(
             if delivered:
                 updated = {name: value for name, value in updated.items() if name != role}
                 store.save(updated)
+
+
+def persist_notifications(
+    messages: Sequence[RoomMessage], roles: Sequence[str], store: SummaryStore
+) -> dict[str, RoleSummary]:
+    with store.locked():
+        summaries = store.load()
+        updated = _merge_messages(summaries, messages, roles)
+        if updated != summaries:
+            store.save(updated)
+        return updated
 
 
 def _merge_messages(
@@ -214,26 +223,24 @@ class NotificationBatcher:
         self._deliver = deliver
         self._delay = delay
         self._sleep = sleep
-        self._pending: tuple[RoomMessage, ...] = ()
         self._flush_task: asyncio.Task[None] | None = None
 
-    async def add(self, messages: Sequence[RoomMessage]) -> None:
-        if not messages:
-            return
-        self._pending = (*self._pending, *messages)
+    def schedule(self) -> None:
         if self._flush_task is None:
             self._flush_task = asyncio.create_task(self._flush_later())
 
     async def _flush_later(self) -> None:
         await self._sleep(self._delay)
-        batch = self._pending
-        self._pending = ()
         self._flush_task = None
-        await asyncio.to_thread(self._deliver, batch, self._roles)
+        await asyncio.to_thread(self._deliver, (), self._roles)
 
     async def aclose(self) -> None:
-        if self._flush_task is not None:
-            await self._flush_task
+        task = self._flush_task
+        self._flush_task = None
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 async def run_notify(
@@ -260,7 +267,8 @@ async def run_notify(
                 await sleep(RETRY_SECONDS)
                 continue
             if result.messages:
-                await batcher.add(result.messages)
+                persist_notifications(result.messages, roles, store)
+                batcher.schedule()
             else:
                 await asyncio.to_thread(deliver, (), roles)
     finally:
