@@ -96,6 +96,7 @@ hc ls --json --label relay-role=lead
 
 `herdr-agent` 會以短隨機後綴建立名為 `lead-xxxxxx` 的背景終端機，加上
 `relay-role=lead` 標籤，並透過 `env RELAY_ROLE=lead` 啟動程式；它本身不讀 token。
+為避免 `env` 誤把程式名解析成環境指派，`<program>` 為 `NAME=value` 形式時會拒絕啟動。
 可從 Herdr 的 sub-agent 列表開啟該終端機，或用 `hc attach <lead-xxxxxx>` 接管。
 
 第一次啟動 Claude Code 時，檢查並信任此專案與 `.mcp.json` 後再允許 MCP 連線。

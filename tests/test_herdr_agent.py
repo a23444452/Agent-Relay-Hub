@@ -110,6 +110,23 @@ def test_missing_program_is_rejected_before_calling_hc(
     assert len(capsys.readouterr().err.splitlines()) == 1
 
 
+@pytest.mark.parametrize("program", ["RELAY_ROLE=worker", "FOO=bar", "_PRIVATE=1", "A1=x"])
+def test_program_that_looks_like_env_assignment_is_rejected(
+    program: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    launcher = load_launcher()
+
+    def unexpected_run(argv: list[str], **kwargs: object) -> None:
+        raise AssertionError("hc must not run")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_run)
+
+    assert launcher.main(["lead", program]) != 0
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert program not in captured.err
+
+
 def test_hc_exit_code_is_propagated(monkeypatch: pytest.MonkeyPatch) -> None:
     launcher = load_launcher()
     monkeypatch.setattr(

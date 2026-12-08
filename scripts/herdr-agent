@@ -1,5 +1,6 @@
 #!/usr/bin/env -S python3 -I
 
+import re
 import secrets
 import subprocess
 import sys
@@ -15,6 +16,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     role = arguments[0]
     if role not in ALLOWED_ROLES:
         return _error("role must be one of: lead, reviewer, worker, scout")
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", arguments[1]):
+        return _error("program must not be a NAME=value environment assignment")
     command = [
         "hc",
         "run",
