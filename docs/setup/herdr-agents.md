@@ -140,8 +140,47 @@ launchctl kickstart -k "gui/$(id -u)/dev.agent-relay-hub.notify"
 尚未成功送達的摘要。啟動其他角色沿用 `scripts/herdr-agent <role> <program> [name] [args...]`，
 各自帶入正確的 `RELAY_ROLE` 與 `relay-role` 標籤。
 
-TODO：Reviewer、Worker、Scout 各 CLI 的 MCP 設定方式，待 Scout 的查證結果
-`docs/research/herdr-cli-mcp.md` 後再補；補齊前不要假設這些 CLI 會讀取專案 `.mcp.json`。
+各角色都用 `herdr-agent` 啟動，讓 `relay-token-exec` 先完成 token 驗證：
+
+```bash
+scripts/herdr-agent reviewer codex reviewer-relay
+scripts/herdr-agent worker kimi worker-relay
+scripts/herdr-agent scout grok scout-relay
+```
+
+### Codex（reviewer）
+
+專案 `.codex/config.toml` 的 `[mcp_servers.relay]` 使用 `bearer_token_env_var` 與
+`enabled_tools = ["room_post", "room_fetch"]`，沒有 `http_headers_helper`。Codex 必須信任
+此專案才會載入專案設定；核准模式沿用現有政策，不把未查證的預設值當成保證。
+`bearer_token_env_var` 已設定但環境變數為空時，Codex 是否仍會不帶認證連線尚未證實，所以
+**只能透過 `herdr-agent`／`relay-token-exec` 啟動**，缺 token 時就不啟動程式。
+
+### Kimi（worker）
+
+專案 `.kimi-code/mcp.json` 以完整同名 `relay` 項目蓋過根目錄 `.mcp.json`，使用
+`bearerTokenEnvVar` 與 `enabledTools`。變數未設定或為空時會在連線前失敗，屬 fail closed。
+信任工作區後要建立新 session 才會載入設定；不要使用 `--yolo` 或 `--auto`，未命中權限規則的
+MCP 呼叫才會維持詢問。
+
+### Grok（scout）
+
+專案 `.grok/config.toml` 以完整同名 `relay` 項目蓋過 `.mcp.json`，使用
+`bearer_token_file = "~/.config/openab-sb/client-scout.token"`；檔案缺失時請求失敗，不會改送
+無 Bearer 請求。另以 `[disabled_mcp_tools]` 關閉 `vm_status`，但不新增 `[permission] ask`，
+維持擁有者允許讀取與回覆的規則。Grok 沒有正向工具允許清單，這個拒絕清單不是未來新工具的
+封閉政策。**在此 repo 開的任何 Grok session 都會以 scout 身分連線**，不限於 `herdr-agent`
+啟動的 session；`herdr-agent` 也會拒絕以其他角色啟動 `grok`。
+
+### Claude（lead）與 token 風險
+
+根目錄 `.mcp.json` 的 Claude 設定維持不變，仍由 `headersHelper` 依 `RELAY_ROLE` 讀取 Lead
+token；`relay-token-exec` 額外設定的環境變數不影響這條路徑。
+
+Codex 與 Kimi 的 token 會存在 agent 行程環境中，同使用者的程序（例如 `ps eww`）與 agent
+自己都讀得到。各 agent 本來就有 shell，也能直接讀取自己的 token 檔；這不是沙箱邊界，
+仍需靠 `AGENTS.md` 的操作規則與 switchboard 稽核紀錄約束。token 不寫進設定檔或 argv，
+switchboard 端每個 client 仍只允許 `room_post`、`room_fetch`。
 
 ## 5. 驗證
 
