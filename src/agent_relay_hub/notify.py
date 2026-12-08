@@ -260,14 +260,21 @@ async def run_notify(
     try:
         while True:
             try:
-                result = await room.fetch(wait=25)
+                result = await room.fetch_page(room.cursor, wait=25)
             except RoomClientError as error:
                 log.warning("room fetch failed: %s", type(error).__name__)
                 await asyncio.to_thread(deliver, (), roles)
                 await sleep(RETRY_SECONDS)
                 continue
+            try:
+                with store.locked():
+                    persist_notifications(result.messages, roles, store)
+                    room.commit_fetch(result)
+            except StateError as error:
+                log.warning("room progress was not persisted: %s", type(error).__name__)
+                await sleep(RETRY_SECONDS)
+                continue
             if result.messages:
-                persist_notifications(result.messages, roles, store)
                 batcher.schedule()
             else:
                 await asyncio.to_thread(deliver, (), roles)

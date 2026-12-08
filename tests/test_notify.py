@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_relay_hub.client import ConfigurationError, RoomConnectionError
+from agent_relay_hub.client import ConfigurationError, RoomConnectionError, next_cursor
 from agent_relay_hub.models import FetchResult, RoomMessage
 from agent_relay_hub.notify import (
     NotificationBatcher,
@@ -19,7 +19,7 @@ from agent_relay_hub.notify import (
     run_notify,
 )
 from agent_relay_hub.notify_state import SummaryStore
-from agent_relay_hub.state import default_state_path
+from agent_relay_hub.state import Cursor, default_state_path
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE_CONTENT = "do-not-forward-this-body-or-ref"
@@ -318,12 +318,21 @@ class FakeRoom:
     def __init__(self, results: list[FetchResult | Exception]) -> None:
         self.results = list(results)
         self.waits: list[int] = []
+        self._cursor = Cursor()
 
-    async def fetch(self, wait: int = 25) -> FetchResult:
+    @property
+    def cursor(self) -> Cursor:
+        return self._cursor
+
+    async def fetch_page(self, cursor: Cursor, wait: int = 25) -> FetchResult:
         self.waits.append(wait)
         result = self.results.pop(0)
         if isinstance(result, Exception):
             raise result
+        return result
+
+    def commit_fetch(self, result: FetchResult) -> FetchResult:
+        self._cursor = next_cursor(self.cursor, result)
         return result
 
 

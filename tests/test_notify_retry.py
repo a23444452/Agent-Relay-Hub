@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from agent_relay_hub.client import next_cursor
 from agent_relay_hub.models import FetchResult, RoomMessage
 from agent_relay_hub.notify import deliver_notifications, run_notify
 from agent_relay_hub.notify_state import RoleSummary, SummaryStore
+from agent_relay_hub.state import Cursor
 
 PRIVATE_CONTENT = "private-body-that-must-not-be-stored"
 
@@ -78,14 +80,23 @@ class FakeRoom:
     def __init__(self, results: list[FetchResult], events: list[str] | None = None) -> None:
         self.results = list(results)
         self.events = events
+        self._cursor = Cursor()
 
-    async def fetch(self, wait: int = 25) -> FetchResult:
+    @property
+    def cursor(self) -> Cursor:
+        return self._cursor
+
+    async def fetch_page(self, cursor: Cursor, wait: int = 25) -> FetchResult:
         await asyncio.sleep(0.01)
         if self.events is not None:
             self.events.append("fetch")
         if not self.results:
             raise StopRoom
         return self.results.pop(0)
+
+    def commit_fetch(self, result: FetchResult) -> FetchResult:
+        self._cursor = next_cursor(self.cursor, result)
+        return result
 
 
 def test_summary_store_is_private_atomic_and_separate_from_watermark(
@@ -225,8 +236,13 @@ class BlockingRoom:
     def __init__(self, result: FetchResult) -> None:
         self.result = result
         self.waiting = asyncio.Event()
+        self._cursor = Cursor()
 
-    async def fetch(self, wait: int = 25) -> FetchResult:
+    @property
+    def cursor(self) -> Cursor:
+        return self._cursor
+
+    async def fetch_page(self, cursor: Cursor, wait: int = 25) -> FetchResult:
         if self.result is not None:
             result = self.result
             self.result = None
@@ -234,6 +250,10 @@ class BlockingRoom:
         self.waiting.set()
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
+
+    def commit_fetch(self, result: FetchResult) -> FetchResult:
+        self._cursor = next_cursor(self.cursor, result)
+        return result
 
 
 async def test_abort_after_fetch_before_delayed_send_is_replayed_on_restart(
