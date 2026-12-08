@@ -1,0 +1,35 @@
+#!/usr/bin/env -S python3 -I
+
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from agent_relay_hub.token_file import TokenError, read_role_token  # noqa: E402
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if not arguments or not arguments[0]:
+        return _error("usage: relay-token-exec <program> [args...]")
+    try:
+        token = read_role_token(os.environ.get("RELAY_ROLE"))
+    except TokenError as error:
+        return _error(str(error))
+    os.environ["RELAY_AGENT_TOKEN"] = token
+    try:
+        os.execvp(arguments[0], arguments)
+    except OSError:
+        return _error("could not start the requested program")
+    return 0
+
+
+def _error(message: str) -> int:
+    sys.stderr.write(f"relay-token-exec: {message}\n")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
