@@ -10,11 +10,13 @@
 // 套用前必讀 docs/setup/tailnet-policy.md：先替每台人用的裝置設 custom:human、替 Muse 設
 // custom:muse、確認 Grok Bot 帶 custom:grokbot，再把 hosts 與 tests 的佔位值換掉，最後才套用。
 {
-	// tailnet IP（tailscale ip -4）。Mac mini 用 host 別名而不是 tag，
+	// tailnet IP。Mac mini 用 host 別名而不是 tag，
 	// 這樣它不會失去擁有者身分（Taildrop、key 到期設定、既有規則都不受影響）。
+	// MagicDNS 名稱同時解析到 IPv4 與 IPv6，bot 可能走任一個，所以兩個都列。
 	"hosts": {
-		"relay-switchboard": "100.64.0.1", // Mac mini
-		"owner-device":      "100.64.0.2", // 任一台你自己的其他裝置，只給 tests 用
+		"relay-switchboard":    "100.64.0.1",        // Mac mini，tailscale ip -4
+		"relay-switchboard-v6": "fd7a:115c:a1e0::1", // Mac mini，tailscale ip -6
+		"owner-device":         "100.64.0.2",        // 任一台你自己的其他裝置，只給 tests 用
 	},
 
 	// posture 的條件清單要全部成立；srcPosture／defaultSrcPosture 清單是任一成立即可。
@@ -42,14 +44,14 @@
 		{
 			"src":        ["autogroup:member"],
 			"srcPosture": ["posture:grokbot"],
-			"dst":        ["relay-switchboard"],
+			"dst":        ["relay-switchboard", "relay-switchboard-v6"],
 			"ip":         ["tcp:443"],
 		},
 		// Muse 只能連 switchboard 的 HTTPS。
 		{
 			"src":        ["autogroup:member"],
 			"srcPosture": ["posture:muse"],
-			"dst":        ["relay-switchboard"],
+			"dst":        ["relay-switchboard", "relay-switchboard-v6"],
 			"ip":         ["tcp:443"],
 		},
 	],
@@ -86,8 +88,8 @@
 			"src":             "you@example.com",
 			"srcPostureAttrs": {"custom:grokbot": true},
 			"proto":           "tcp",
-			"accept":          ["relay-switchboard:443"],
-			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "owner-device:443", "owner-device:22"],
+			"accept":          ["relay-switchboard:443", "relay-switchboard-v6:443"],
+			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "relay-switchboard-v6:22", "owner-device:443", "owner-device:22"],
 		},
 		{
 			"src":             "you@example.com",
@@ -100,8 +102,8 @@
 			"src":             "you@example.com",
 			"srcPostureAttrs": {"custom:muse": true},
 			"proto":           "tcp",
-			"accept":          ["relay-switchboard:443"],
-			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "owner-device:443", "owner-device:22"],
+			"accept":          ["relay-switchboard:443", "relay-switchboard-v6:443"],
+			"deny":            ["relay-switchboard:22", "relay-switchboard:8790", "relay-switchboard-v6:22", "owner-device:443", "owner-device:22"],
 		},
 		{
 			"src":             "you@example.com",
