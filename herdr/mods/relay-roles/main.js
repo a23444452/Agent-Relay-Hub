@@ -9,7 +9,7 @@ import { terminals, panes, spaces, run, theme, props, shared, setShared, openOve
 // Relay roles (also the 1-4 keys); the dev team adds the analyst, which has no relay token.
 const ROLES = ["lead", "reviewer", "worker", "scout"];
 const GROUPS = [
-  { key: "dev-role", title: "開發團隊", roles: [...ROLES, "analyst"] },
+  { key: "dev-role", title: "開發團隊", roles: [...ROLES, "analyst"], bySpace: true },
   { key: "relay-role", title: "Relay 角色", roles: ROLES },
 ];
 const RELAY = "relay-role";
@@ -34,6 +34,20 @@ function spaceOf(term) {
   if (named) return named;
   const where = term.labels?.where;
   return typeof where === "string" ? where.split(" / ")[0] : "";
+}
+
+// Terminals of one group split by space, in the sidebar's space order (unknown spaces last, by name).
+function bySpace(list) {
+  const order = new Map(spaces().map((s, i) => [s.id, i]));
+  const groups = new Map();
+  for (const term of list) {
+    const name = spaceOf(term);
+    const id = term.labels?.["herdr.space"];
+    const k = id ?? `name:${name}`;
+    if (!groups.has(k)) groups.set(k, { key: k, name, rank: order.get(id) ?? Infinity, terms: [] });
+    groups.get(k).terms.push(term);
+  }
+  return [...groups.values()].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }
 
 function hasPane(address) {
@@ -76,12 +90,15 @@ function toggleFold(key) {
   setShared(FOLDS, { ...f, [key]: !f[key] });
 }
 
-// Height of the sidebar block: a header per group with terminals, plus its rows when unfolded.
+// Height of the sidebar block: a header per group with terminals, plus its rows (and one line
+// per space for a group split by space) when unfolded.
 function compactHeight() {
   const f = folds();
   const rows = GROUPS.reduce((sum, g) => {
-    const n = roleTerminals(g.key).length;
-    return n === 0 ? sum : sum + 1 + (f[g.key] ? 0 : n);
+    const list = roleTerminals(g.key);
+    if (list.length === 0) return sum;
+    if (f[g.key]) return sum + 1;
+    return sum + 1 + list.length + (g.bySpace ? bySpace(list).length : 0);
   }, 0);
   return Math.max(rows, 1) * ROW + 8;
 }
@@ -136,7 +153,7 @@ export default class RelayRoles extends View {
     cx.notify();
   }
 
-  row(key, term, t) {
+  row(key, term, t, showSpace = true) {
     const role = term.labels[key];
     const status = term.status ?? "unknown";
     const addr = term.address;
@@ -152,13 +169,13 @@ export default class RelayRoles extends View {
       .child(div().w(16).text_color(t.dim).child(num))
       .child(div().w(72).font_semibold().child(role))
       .child(div().w(44).text_color(t.muted).child(addr))
-      .child(div().w(120).truncate().text_color(t.muted).child(spaceOf(term)))
+      .when(showSpace, (el) => el.child(div().w(120).truncate().text_color(t.muted).child(spaceOf(term))))
       .child(div().flex_1().truncate().text_color(t.dim).child(`${term.name ?? ""} · ${STATUS[status] ?? status}`))
       .child(h_flex().gap(6).children(actions));
   }
 
   // One line per role for a narrow sidebar block: click to jump, right-click for more.
-  compactRow(key, term, t) {
+  compactRow(key, term, t, showSpace = true) {
     const status = term.status ?? "unknown";
     const addr = term.address;
     return h_flex().id(`mini-${addr}`).h(26).flex_none().px(8).gap(8).items_center().rounded(7)
@@ -167,7 +184,7 @@ export default class RelayRoles extends View {
       .on_mouse_down("right", () => openMenu(key, addr))
       .child(div().w(7).h(7).flex_none().rounded(4).bg(statusColor(t, status)))
       .child(div().flex_none().child(term.labels[key]))
-      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(spaceOf(term)))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(showSpace ? spaceOf(term) : ""))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(STATUS[status] ?? status));
   }
 
@@ -183,7 +200,15 @@ export default class RelayRoles extends View {
         .child(div().w(10).flex_none().child(folded ? "▸" : "▾"))
         .child(div().flex_1().child(g.title))
         .when(folded, (el) => el.child(div().flex_none().child(this.summary(list))));
-      return folded ? [head] : [head, ...list.map((term) => this.compactRow(g.key, term, t))];
+      if (folded) return [head];
+      if (!g.bySpace) return [head, ...list.map((term) => this.compactRow(g.key, term, t))];
+      return [head, ...bySpace(list).flatMap((sp) => [
+        h_flex().id(`space-${g.key}-${sp.key}`).h(ROW).flex_none().pl(26).pr(8).gap(6).items_center()
+          .text_size(11).text_color(t.muted)
+          .child(div().flex_1().min_w(0).truncate().child(sp.name || "（未知 space）"))
+          .child(div().flex_none().text_color(t.dim).child(String(sp.terms.length))),
+        ...sp.terms.map((term) => this.compactRow(g.key, term, t, false).pl(18)),
+      ])];
     });
     return v_flex().id("root").size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)
       .child(v_flex().flex_1().min_h(0).px(8).overflow_y_scrollbar()
@@ -229,7 +254,12 @@ export default class RelayRoles extends View {
         div().pt(6).text_size(12).font_semibold().text_color(t.muted).child(g.title),
         ...(list.length === 0
           ? [div().px(10).text_color(t.dim).child("沒有執行中的終端機。")]
-          : list.map((term) => this.row(g.key, term, t))),
+          : !g.bySpace
+            ? list.map((term) => this.row(g.key, term, t))
+            : bySpace(list).flatMap((sp) => [
+                div().id(`dspace-${sp.key}`).px(10).pt(4).text_size(12).text_color(t.muted).child(sp.name || "（未知 space）"),
+                ...sp.terms.map((term) => this.row(g.key, term, t, false)),
+              ])),
       ];
     });
     return v_flex().id("root").track_focus(this.h).on_key_down((e, cx) => this.onKey(e, cx))
