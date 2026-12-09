@@ -14,7 +14,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
+ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout", "analyst"})
 TERMINAL_ID = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]{0,63}")
 USAGE = "usage: herdr-dev <role> <program> [args...]"
 RELAY_REFUSAL = "this is a relay role terminal; use scripts/herdr-agent for relay roles"
@@ -47,7 +47,7 @@ def _parse_arguments(arguments: list[str]) -> tuple[str, list[str]]:
         raise ValueError(USAGE)
     role, program = arguments[0], arguments[1]
     if role not in ALLOWED_ROLES:
-        raise ValueError("role must be one of: lead, reviewer, worker, scout")
+        raise ValueError("role must be one of: lead, reviewer, worker, scout, analyst")
     if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", program):
         raise ValueError("program must not be a NAME=value environment assignment")
     if Path(program).name == "grok" and role != "scout":
