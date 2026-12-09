@@ -256,6 +256,16 @@ scripts/herdr-dev analyst agy        # Gemini 4 Neon（Antigravity CLI），只�
 
 `analyst` 只有開發團隊有，沒有 relay 角色與 token；`scripts/herdr-agent` 也不接受它。
 
+各 agent 的用量可以在 herdr desktop 裡看（都是另外的專案，不在本 repo）：
+
+- Claude Code 與 Codex 的每週額度：[Agent Usage](https://github.com/stefanoginella/herdr-powertools/tree/main/packages/agent-usage)。
+  Claude 的額度要有相容的 statusline 快取（`~/.claude/statusline/.usage-cache.json`）才看得到，沒有時只有
+  token 歷史。它會經 Herdr 在其他已連線的機器上執行收集程式、取回結果，並在各機器的
+  `~/.local/state/herdr-usage/` 保存歷史；不直接連外網、不讀憑證。
+- Grok、Kimi 與 Antigravity（Analyst）只有 token 數，沒有額度：
+  [herdr-agent-tokens](https://github.com/a23444452/herdr-agent-tokens)。只讀這台電腦的 session 檔（收集程式不寫檔，
+  結果存在 Herdr 的 shared 值），不連網、不讀憑證。
+
 ### 命令列 client（`relay`）
 
 給本機除錯或腳本使用，直接走聊天室 API：
