@@ -1,6 +1,6 @@
 # AGENTS.md — 多模型協作規範
 
-本專案由四個 AI 模型在 herdr desktop 中協作開發。每個 agent 開工前請先讀本檔與 `PLAN.md`。
+本專案由五個 AI 模型在 herdr desktop 中協作開發。每個 agent 開工前請先讀本檔與 `PLAN.md`。
 
 ## 角色分工
 
@@ -8,10 +8,12 @@
 |---|---|---|
 | Lead（主控／實作） | Claude Code Opus 5.5 | 規劃、拆任務、核心功能與跨檔案重構、整合與 merge |
 | Reviewer（審查／難題） | GPT-6.1-Sol | 審查所有 diff、疑難 debug、架構與演算法第二意見 |
-| Worker（大量工作） | Kimi K3.1 Pro | 讀大型程式碼、補測試、寫文件、機械式遷移、樣板程式碼 |
+| Worker（大量工作） | Kimi K3.1 Pro | 補測試、寫文件、機械式遷移、樣板程式碼（負責大量「產出」） |
 | Scout（查證／挑錯） | Grok 4.7 | 查最新套件文件與 issue、快速小修、找 edge case 與安全問題 |
+| Analyst（分析／長文閱讀） | Gemini 4 Neon（Antigravity CLI） | 一次讀完整個 repo、log 與文件做跨檔案分析、找文件與程式不一致、截圖驗證；大型 diff 的第一輪審查 |
 
-角色依實際表現調整，調整時請同步更新本表。
+角色依實際表現調整，調整時請同步更新本表。Worker 與 Analyst 都有 1M 上下文：Worker 負責寫，Analyst 負責讀與分析。
+Analyst 目前不加入 `relay` 聊天室（沒有角色 token），在 Herdr 以 `herdr-dev analyst agy` 啟動。
 
 ## 工作流程
 
@@ -30,6 +32,8 @@
 ## 審查規則
 
 - 寫的人不審自己的 code：Lead 的產出由 Reviewer 審，其他 agent 的產出由 Lead 審。
+- Analyst 可以對大型 diff 或 Worker 的大量產出先做第一輪審查，但不取代 Reviewer 或 Lead 的審查；Analyst 自己的
+  產出由 Lead 審。同一份產出不要由同一個模型既寫又審。
 - 審查重點：正確性、安全性（無寫死金鑰、輸入驗證）、測試覆蓋、是否超出任務範圍。
 - CRITICAL 與 HIGH 問題必須修正才能 merge；MEDIUM 盡量修正。
 

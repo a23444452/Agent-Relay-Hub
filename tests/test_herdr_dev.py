@@ -87,7 +87,7 @@ def test_checks_labels_then_labels_own_terminal_then_execs(
     assert calls.execs == [("claude", ["claude", "--resume", "x"])]
 
 
-@pytest.mark.parametrize("role", ["lead", "reviewer", "worker", "scout"])
+@pytest.mark.parametrize("role", ["lead", "reviewer", "worker", "scout", "analyst"])
 def test_every_role_is_accepted(role: str, launcher, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = Calls()
     patch(monkeypatch, launcher, calls)

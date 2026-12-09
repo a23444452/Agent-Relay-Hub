@@ -7,7 +7,7 @@
 | 開發團隊 | `dev-role=<角色>` | 用 `scripts/herdr-dev` 啟動時自動加上（見下方） |
 | Relay 角色 | `relay-role=<角色>` | `scripts/herdr-agent` 啟動時自動加上 |
 
-角色是 `lead`、`reviewer`、`worker`、`scout`。開發團隊刻意不用 `relay-role`：`relay-notify` 依
+角色是 `lead`、`reviewer`、`worker`、`scout`；開發團隊另有 `analyst`（不在 relay 聊天室，沒有 relay 角色）。開發團隊刻意不用 `relay-role`：`relay-notify` 依
 `relay-role` 送聊天室提醒，開發用的終端機不該收到。
 
 檔案在 [`herdr/`](../../herdr/)：
@@ -60,6 +60,7 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
    scripts/herdr-dev reviewer codex
    scripts/herdr-dev worker ~/.kimi-code/bin/kimi
    scripts/herdr-dev scout grok
+   scripts/herdr-dev analyst agy
    ```
 
    它用 Herdr 給每個終端機的 `HC_TERMINAL_ID` 找到自己所在的終端機，執行

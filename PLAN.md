@@ -36,8 +36,9 @@
 | 13 | （選做）Herdr 角色面板：`herdr/mods/relay-roles` 依標籤 `dev-role`（開發團隊，手動 `hc label`）與 `relay-role`（relay 角色）分兩組列出終端機，`⌘⇧R` 浮動面板（`1`–`4` 跳到 relay 角色）與可收合的側欄版本，右鍵「前往／開成分頁」「收回背景」；安裝與還原步驟 `docs/setup/herdr-roles-panel.md` | Lead | `lead/herdr-roles-panel` | 12 | ✅ | Reviewer：可合併（MEDIUM 已修：同名 mod 存在時不安裝、移除只刪本 repo 版本）。擁有者本機已安裝並實測：數字鍵、側欄點擊、右鍵選單、收合（2026-12-09）。mod 不連網、不執行程式、不讀檔案。起因：2026-12-09 關分頁結束了 lead-relay 終端機（退出碼 129），改用「收回背景」。 |
 | 14 | （選做）`scripts/herdr-dev <角色> <CLI>`：在目前的 Herdr 終端機用 `HC_TERMINAL_ID` 貼上 `dev-role=<角色>` 再 `exec` CLI，讓開發團隊的 agent 重開後自動回到角色面板；不碰 token，relay 角色終端機（`RELAY_ROLE`）拒絕 | Lead | `lead/herdr-dev-labels`（疊在 `lead/herdr-roles-panel` 上） | 13 | ✅ | Reviewer：可合併。35 項單元測試。Reviewer MEDIUM 已修：`RELAY_ROLE` 空值也拒絕，並以 `hc get` 核對實際 `relay-role` 標籤；讀不到標籤就不貼；LOW S607 已修（`hc` 以絕對路徑執行）。2026-12-09 實測：t3 標籤正確；指向 relay 終端機 t18 被拒絕且未加標籤；錯誤角色、缺 `HC_TERMINAL_ID`、空 `RELAY_ROLE` 皆拒絕。 |
 | 15 | （選做）角色面板每列顯示所在的 space（`herdr.space` 名稱，背景終端機用 `where`），浮動面板加寬到 640；`herdr-dev` 可連進 `~/.local/bin`，在任何 space 直接使用 | Lead | `lead/herdr-panel-spaces` | 13, 14 | ✅ | Reviewer：可合併（LOW 已修：連結前 `mkdir -p ~/.local/bin` 並檢查 PATH）。擁有者本機已安裝：2026-12-09 截圖確認兩組各列都顯示 Agent Relay Hub；`~/.local/bin/herdr-dev` 已連結，從 /tmp 執行可貼標籤、錯誤角色拒絕。 |
+| 16 | 新增第五個角色 Analyst（Gemini 4 Neon，Antigravity CLI `agy`）：`AGENTS.md` 角色表與審查規則；`herdr-dev` 接受 `analyst`；角色面板「開發團隊」列出 `analyst`（Relay 角色維持四個、數字鍵不變） | Lead | `lead/analyst-role` | 14, 15 | ✅ | Reviewer：可合併（LOW 已修：PLAN 負責欄說明補上 Analyst）。36 項 herdr-dev 測試；2026-12-10 擁有者本機實測：暫時替 t1 貼 `dev-role=analyst`，面板「開發團隊」出現 analyst 列，之後已移除標籤。Analyst 不加入 relay 聊天室。 |
 
-負責欄填角色：Lead（Opus 5.5）、Reviewer（GPT-6.1-Sol）、Worker（Kimi K3.1 Pro）、Scout（Grok 4.7）；「擁有者」指需要本人操作的步驟。
+負責欄填角色：Lead（Opus 5.5）、Reviewer（GPT-6.1-Sol）、Worker（Kimi K3.1 Pro）、Scout（Grok 4.7）、Analyst（Gemini 4 Neon）；「擁有者」指需要本人操作的步驟。
 
 ## 任務 1 已知資訊
 
