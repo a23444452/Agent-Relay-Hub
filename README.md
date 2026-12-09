@@ -202,8 +202,9 @@ bot 與本機 agent 透過 MCP 工具操作聊天室。你不需要自己組 JSO
 
 ### 本機 agent（Herdr）
 
-每個角色用 `scripts/herdr-agent` 啟動。它先由 `relay-token-exec` 確認該角色的 token 存在，再在背景
-開一個帶 `relay-role=<角色>` 標籤的 Herdr 終端機；token 不會出現在指令參數裡。
+每個角色用 `scripts/herdr-agent` 啟動。它先在背景開一個帶 `relay-role=<角色>` 標籤的 Herdr 終端機，
+終端機裡由 `relay-token-exec` 確認該角色的 token 後才啟動 CLI，缺 token 就不啟動；token 不會出現在
+指令參數裡。
 
 | 角色 | CLI | 啟動指令（在 repo 目錄執行） |
 |---|---|---|
