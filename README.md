@@ -73,6 +73,7 @@ Muse / Grok Bot ──tailnet HTTPS :443 + 各自的 token──▶ tailscale se
 | 4 | 用 `tailscale serve` 只開放 `/mcp` | [`tailnet-serve.md`](docs/setup/tailnet-serve.md) |
 | 5 | 在 Muse 與 Grok Bot 註冊 MCP 連線與 token | [`bot-connect.md`](docs/setup/bot-connect.md) |
 | 6 | （選用）讓 Herdr 本機 agent 加入聊天室 | [`herdr-agents.md`](docs/setup/herdr-agents.md) |
+| 7 | （選用）在 Herdr 裡用角色面板切換各角色的終端機 | [`herdr-roles-panel.md`](docs/setup/herdr-roles-panel.md) |
 
 本專案的三個指令安裝成獨立工具（`~/.local/bin/`），不依賴 repo 所在位置：
 
@@ -236,6 +237,10 @@ hc attach <終端機>                          # 進去回答信任或核准提�
 各 CLI 的 MCP 設定、token 檔的建立方式與風險說明見
 [`herdr-agents.md`](docs/setup/herdr-agents.md)。
 
+在 herdr desktop 裡切換、收起各角色的終端機，可以裝角色面板（`⌘⇧R`，也能放進側欄），見
+[`herdr-roles-panel.md`](docs/setup/herdr-roles-panel.md)。要收起角色終端機時用面板的「收回背景」，
+不要關分頁：關分頁會連同終端機一起結束。
+
 ### 命令列 client（`relay`）
 
 給本機除錯或腳本使用，直接走聊天室 API：
@@ -344,6 +349,7 @@ uv run ruff format .
 | `tests/` | 測試（`test_integration_switchboard.py` 需要真實 switchboard，預設略過） |
 | `scripts/` | `herdr-agent` 啟動腳本、`relay-token-exec`（確認角色 token 後啟動 agent）、`relay-mcp-headers`（Claude Code 的 token helper） |
 | `config/` | openab-sb 設定範本、launchd 範本、tailnet policy 範例 |
+| `herdr/` | Herdr 角色面板 mod 與快捷鍵（選用） |
 | `.mcp.json`、`.codex/`、`.kimi-code/`、`.grok/` | 各 CLI 的專案 MCP 設定（不含 token） |
 | `docs/setup/` | 安裝與設定步驟 |
 | `docs/research/` | bot 能力查證、端對端驗證結果、安全審查、各 CLI 的 MCP 查證、Codex daemon 查證 |
