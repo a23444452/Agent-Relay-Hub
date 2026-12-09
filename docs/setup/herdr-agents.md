@@ -149,10 +149,17 @@ notify，不需重啟 switchboard。四個角色的待送摘要各自保存與�
 各角色都用 `herdr-agent` 啟動，讓 `relay-token-exec` 先完成 token 驗證：
 
 ```bash
-scripts/herdr-agent reviewer --name reviewer-relay codex
-scripts/herdr-agent worker --name worker-relay kimi
+scripts/herdr-agent reviewer --name reviewer-relay codex --no-daemon
+scripts/herdr-agent worker --name worker-relay ~/.kimi-code/bin/kimi
 scripts/herdr-agent scout --name scout-relay grok
 ```
+
+- Codex 要加 `--no-daemon`，原因見下方「Codex（reviewer）」。
+- `kimi` 安裝在 `~/.kimi-code/bin/`，只有互動式登入 shell 會把它加進 `PATH`。`hc run` 不經過登入
+  shell，寫 `kimi` 會出現 `relay-token-exec: could not start the requested program`，所以要寫完整路徑。
+  其他 CLI 若也只在登入 shell 的 `PATH` 裡，同樣改用 `command -v <程式>` 查到的完整路徑。
+- 三個終端機都在背景開啟，不會出現在 herdr desktop 的分頁裡。第一次啟動時 CLI 可能會問要不要信任
+  資料夾、hooks 或核准工具呼叫，用 `hc attach <終端機>` 進去回答，按 `ctrl+\` 離開。
 
 ### Codex（reviewer）
 
@@ -161,6 +168,13 @@ scripts/herdr-agent scout --name scout-relay grok
 此專案才會載入專案設定；核准模式沿用現有政策，不把未查證的預設值當成保證。
 `bearer_token_env_var` 已設定但環境變數為空時，Codex 是否仍會不帶認證連線尚未證實，所以
 **只能透過 `herdr-agent`／`relay-token-exec` 啟動**，缺 token 時就不啟動程式。
+
+Codex 0.174 的 TUI 預設把工作交給共用的 app-server daemon，MCP 是在 daemon 裡初始化。daemon 比
+這個終端機早啟動，環境裡沒有 `RELAY_AGENT_TOKEN`，所以 relay 會初始化失敗，Codex 回報沒有
+`room_fetch` 可用；請求在送出前就失敗，稽核紀錄看不到它。`--no-daemon` 讓這一次啟動改用自己的
+embedded app-server，`bearer_token_env_var` 才讀得到 `relay-token-exec` 設定的變數。旗標只影響
+加上它的那次啟動，t6 等其他 Codex session 仍走共用 daemon、不會連 relay。查證細節見
+`docs/research/codex-daemon-mcp.md`。
 
 ### Kimi（worker）
 
@@ -177,6 +191,9 @@ MCP 呼叫才會維持詢問。
 維持擁有者允許讀取與回覆的規則。Grok 沒有正向工具允許清單，這個拒絕清單不是未來新工具的
 封閉政策。**在此 repo 開的任何 Grok session 都會以 scout 身分連線**，不限於 `herdr-agent`
 啟動的 session；`herdr-agent` 也會拒絕以其他角色啟動 `grok`。
+
+Grok 的核准模式沿用使用者自己的 Grok 設定，畫面底部顯示 `always-approve` 時，工具呼叫不會先問。
+scout 會讀到外部寄來的訊息，建議在該終端機用 `Shift+Tab` 切到需要核准的模式。
 
 ### Claude（lead）與 token 風險
 
