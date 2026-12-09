@@ -263,8 +263,8 @@ scripts/herdr-dev analyst agy        # Gemini 4 Neon（Antigravity CLI），只�
   token 歷史。它會經 Herdr 在其他已連線的機器上執行收集程式、取回結果，並在各機器的
   `~/.local/state/herdr-usage/` 保存歷史；不直接連外網、不讀憑證。
 - Grok、Kimi 與 Antigravity（Analyst）只有 token 數，沒有額度：
-  [herdr-agent-tokens](https://github.com/a23444452/herdr-agent-tokens)。只讀這台電腦的 session 檔，不寫檔、
-  不連網、不讀憑證。
+  [herdr-agent-tokens](https://github.com/a23444452/herdr-agent-tokens)。只讀這台電腦的 session 檔（收集程式不寫檔，
+  結果存在 Herdr 的 shared 值），不連網、不讀憑證。
 
 ### 命令列 client（`relay`）
 
