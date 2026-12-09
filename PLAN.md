@@ -38,7 +38,7 @@
 | 15 | （選做）角色面板每列顯示所在的 space（`herdr.space` 名稱，背景終端機用 `where`），浮動面板加寬到 640；`herdr-dev` 可連進 `~/.local/bin`，在任何 space 直接使用 | Lead | `lead/herdr-panel-spaces` | 13, 14 | ✅ | Reviewer：可合併（LOW 已修：連結前 `mkdir -p ~/.local/bin` 並檢查 PATH）。擁有者本機已安裝：2026-12-09 截圖確認兩組各列都顯示 Agent Relay Hub；`~/.local/bin/herdr-dev` 已連結，從 /tmp 執行可貼標籤、錯誤角色拒絕。 |
 | 16 | 新增第五個角色 Analyst（Gemini 4 Neon，Antigravity CLI `agy`）：`AGENTS.md` 角色表與審查規則；`herdr-dev` 接受 `analyst`；角色面板「開發團隊」列出 `analyst`（Relay 角色維持四個、數字鍵不變） | Lead | `lead/analyst-role` | 14, 15 | ✅ | Reviewer：可合併（LOW 已修：PLAN 負責欄說明補上 Analyst）。36 項 herdr-dev 測試；2026-12-10 擁有者本機實測：暫時替 t1 貼 `dev-role=analyst`，面板「開發團隊」出現 analyst 列，之後已移除標籤。Analyst 不加入 relay 聊天室。 |
 | 17 | （選做）查證 Antigravity CLI（`agy` 1.5.27）能否安全接上 relay MCP | Scout | `scout/agy-mcp` | 16 | ✅ | 報告 `docs/research/agy-mcp.md`（Lead 審查後合併）。HTTP header 不展開環境變數、不讀檔，token 只能寫進全域 `~/.gemini/config/mcp_config.json`；stdio 轉接可行但 repo 沒有轉接程式，且全域設定會讓每個 agy 專案都以同一角色連線。2026-12-10 擁有者決定：暫不接 relay，Analyst 只參與開發，等 agy 支援從環境變數或檔案取 header 再評估。 |
-| 18 | （選做）角色面板「開發團隊」依 space 分組：側欄與浮動面板每個 space 一行小標題（名稱、人數），依側欄 Spaces 順序；Relay 角色維持不分組 | Lead | `lead/panel-by-space` | 13, 15 | 👀 | 擁有者本機已安裝：2026-12-10 截圖確認 Agent Relay Hub 與 `~` 兩個 space 各列出 5 個角色（後者由「+」選單經 `herdr-dev` 開啟）。 |
+| 18 | （選做）角色面板「開發團隊」依 space 分組：側欄與浮動面板每個 space 一行小標題（名稱、人數），依側欄 Spaces 順序；Relay 角色維持不分組 | Lead | `lead/panel-by-space` | 13, 15 | ✅ | Reviewer：可合併（MEDIUM 已修：遠端終端機的 space id 加上機器前綴；LOW 已修：浮動面板小標題加人數）。擁有者本機已安裝：2026-12-10 截圖確認 Agent Relay Hub 與 `~` 兩個 space 各列出 5 個角色（後者由「+」選單經 `herdr-dev` 開啟）。 |
 
 負責欄填角色：Lead（Opus 5.5）、Reviewer（GPT-6.1-Sol）、Worker（Kimi K3.1 Pro）、Scout（Grok 4.7）、Analyst（Gemini 4 Neon）；「擁有者」指需要本人操作的步驟。
 
