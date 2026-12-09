@@ -26,10 +26,19 @@ function roleTerminals(key) {
     .sort((a, b) => roles.indexOf(a.labels[key]) - roles.indexOf(b.labels[key]));
 }
 
-// The space a terminal belongs to: its herdr.space id's name, else the first part of its
+// A terminal's space id as spaces() spells it: herdr.space is local to the terminal's machine,
+// so a remote terminal ("mac/t16") gets its machine's prefix ("mac/sp…").
+function spaceId(term) {
+  const id = term.labels?.["herdr.space"];
+  if (typeof id !== "string" || id === "") return null;
+  const slash = term.address.indexOf("/");
+  return slash === -1 ? id : `${term.address.slice(0, slash)}/${id}`;
+}
+
+// The space a terminal belongs to: its space's name, else the first part of its
 // `where` label ("<space> / <tab>"), which background terminals have too.
 function spaceOf(term) {
-  const id = term.labels?.["herdr.space"];
+  const id = spaceId(term);
   const named = id ? spaces().find((s) => s.id === id)?.name : null;
   if (named) return named;
   const where = term.labels?.where;
@@ -42,8 +51,9 @@ function bySpace(list) {
   const groups = new Map();
   for (const term of list) {
     const name = spaceOf(term);
-    const id = term.labels?.["herdr.space"];
-    const k = id ?? `name:${name}`;
+    const id = spaceId(term);
+    const slash = term.address.indexOf("/");
+    const k = id ?? `name:${slash === -1 ? "" : term.address.slice(0, slash)}/${name}`;
     if (!groups.has(k)) groups.set(k, { key: k, name, rank: order.get(id) ?? Infinity, terms: [] });
     groups.get(k).terms.push(term);
   }
@@ -257,7 +267,9 @@ export default class RelayRoles extends View {
           : !g.bySpace
             ? list.map((term) => this.row(g.key, term, t))
             : bySpace(list).flatMap((sp) => [
-                div().id(`dspace-${sp.key}`).px(10).pt(4).text_size(12).text_color(t.muted).child(sp.name || "（未知 space）"),
+                h_flex().id(`dspace-${sp.key}`).px(10).pt(4).gap(6).text_size(12).text_color(t.muted)
+                  .child(div().child(sp.name || "（未知 space）"))
+                  .child(div().text_color(t.dim).child(String(sp.terms.length))),
                 ...sp.terms.map((term) => this.row(g.key, term, t, false)),
               ])),
       ];
