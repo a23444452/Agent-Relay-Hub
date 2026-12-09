@@ -169,12 +169,15 @@ scripts/herdr-agent scout --name scout-relay grok
 `bearer_token_env_var` 已設定但環境變數為空時，Codex 是否仍會不帶認證連線尚未證實，所以
 **只能透過 `herdr-agent`／`relay-token-exec` 啟動**，缺 token 時就不啟動程式。
 
-Codex 0.174 的 TUI 預設把工作交給共用的 app-server daemon，MCP 是在 daemon 裡初始化。daemon 比
-這個終端機早啟動，環境裡沒有 `RELAY_AGENT_TOKEN`，所以 relay 會初始化失敗，Codex 回報沒有
-`room_fetch` 可用；請求在送出前就失敗，稽核紀錄看不到它。`--no-daemon` 讓這一次啟動改用自己的
-embedded app-server，`bearer_token_env_var` 才讀得到 `relay-token-exec` 設定的變數。旗標只影響
-加上它的那次啟動，t6 等其他 Codex session 仍走共用 daemon、不會連 relay。查證細節見
-`docs/research/codex-daemon-mcp.md`。
+Codex 0.174 的 TUI 預設把工作交給共用的 app-server daemon，MCP 是在 daemon 裡初始化。2026-12-09
+實測時，以 `herdr-agent` 啟動的 Codex 回報沒有 `room_fetch` 可用，Codex log 記錄 relay
+`initialization failed`，稽核紀錄沒有它的請求。daemon 比這個終端機早啟動，環境裡沒有
+`RELAY_AGENT_TOKEN`，與這個結果相符，但 log 沒有寫出失敗的確切原因。
+
+`--no-daemon` 讓這一次啟動不連共用 daemon、改用自己的 embedded app-server；依架構推論，
+`bearer_token_env_var` 因此會讀到 `relay-token-exec` 設定的變數。這一點要以重開後的 `room_fetch`
+與稽核紀錄的 `principal` 確認。旗標只改變加上它的那次啟動；其他 Codex session 仍走共用 daemon，
+它們載入專案設定時 relay 項目的行為不因此改變。查證細節見 `docs/research/codex-daemon-mcp.md`。
 
 ### Kimi（worker）
 
@@ -192,8 +195,9 @@ MCP 呼叫才會維持詢問。
 封閉政策。**在此 repo 開的任何 Grok session 都會以 scout 身分連線**，不限於 `herdr-agent`
 啟動的 session；`herdr-agent` 也會拒絕以其他角色啟動 `grok`。
 
-Grok 的核准模式沿用使用者自己的 Grok 設定，畫面底部顯示 `always-approve` 時，工具呼叫不會先問。
-scout 會讀到外部寄來的訊息，建議在該終端機用 `Shift+Tab` 切到需要核准的模式。
+Grok 的核准模式沿用使用者自己的 Grok 設定。畫面底部顯示 `always-approve` 時，工具呼叫不會先問。
+scout 會讀到外部寄來的訊息，建議在該終端機用 `Shift+Tab` 切換模式，直到底部顯示的模式是呼叫工具前
+會先詢問的那一個；自動核准類的模式（名稱含 approve 或 auto）都不算。
 
 ### Claude（lead）與 token 風險
 
