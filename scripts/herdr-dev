@@ -1,0 +1,79 @@
+#!/usr/bin/env -S python3 -I
+
+# Start a dev-team agent in the current Herdr terminal and label that terminal dev-role=<role>,
+# so the Herdr roles panel lists it under the dev team even after a restart. No tokens involved.
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
+TERMINAL_ID = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]{0,63}")
+USAGE = "usage: herdr-dev <role> <program> [args...]"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    try:
+        role, program_argv = _parse_arguments(arguments)
+        terminal = _own_terminal()
+    except ValueError as error:
+        return _error(str(error))
+    _label(terminal, role)
+    try:
+        os.execvp(program_argv[0], program_argv)  # noqa: S606
+    except OSError:
+        return _error(f"could not start {program_argv[0]}", code=127)
+    return 0
+
+
+def _parse_arguments(arguments: list[str]) -> tuple[str, list[str]]:
+    if len(arguments) < 2 or not arguments[1]:
+        raise ValueError(USAGE)
+    role, program = arguments[0], arguments[1]
+    if role not in ALLOWED_ROLES:
+        raise ValueError("role must be one of: lead, reviewer, worker, scout")
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", program):
+        raise ValueError("program must not be a NAME=value environment assignment")
+    if Path(program).name == "grok" and role != "scout":
+        raise ValueError("grok must be launched with the scout role")
+    return role, arguments[1:]
+
+
+def _own_terminal() -> str:
+    if os.environ.get("RELAY_ROLE"):
+        raise ValueError("this is a relay role terminal; use scripts/herdr-agent for relay roles")
+    terminal = os.environ.get("HC_TERMINAL_ID", "")
+    if not TERMINAL_ID.fullmatch(terminal):
+        raise ValueError("not inside a Herdr terminal (HC_TERMINAL_ID missing or invalid)")
+    return terminal
+
+
+# The label only feeds the roles panel: a failure is reported and the agent still starts.
+def _label(terminal: str, role: str) -> None:
+    try:
+        result = subprocess.run(  # noqa: S603
+            ["hc", "label", terminal, f"dev-role={role}"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        sys.stderr.write("herdr-dev: could not run hc; terminal not labelled\n")
+        return
+    if result.returncode != 0:
+        sys.stderr.write("herdr-dev: hc label failed; terminal not labelled\n")
+
+
+def _error(message: str, code: int = 1) -> int:
+    sys.stderr.write(f"herdr-dev: {message}\n")
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
