@@ -76,12 +76,14 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
    （同名檔案已存在就不要覆蓋）：
 
    ```bash
+   mkdir -p ~/.local/bin
    link=~/.local/bin/herdr-dev
    if [ -e "$link" ] || [ -L "$link" ]; then
      echo "已有 $link，沒有建立連結" >&2
    else
      ln -s "$PWD/scripts/herdr-dev" "$link"
    fi
+   command -v herdr-dev || echo "~/.local/bin 不在 PATH 裡，請加進 shell 設定" >&2
    ```
 
    之後在任何 space 都可以直接打 `herdr-dev lead claude`。連結指向這個 repo，repo 搬家或刪除時要重連。
