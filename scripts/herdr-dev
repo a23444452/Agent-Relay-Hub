@@ -1,0 +1,121 @@
+#!/usr/bin/env -S python3 -I
+
+# Start a dev-team agent in the current Herdr terminal and label that terminal dev-role=<role>,
+# so the Herdr roles panel lists it under the dev team even after a restart. No tokens involved.
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+ALLOWED_ROLES = frozenset({"lead", "reviewer", "worker", "scout"})
+TERMINAL_ID = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]{0,63}")
+USAGE = "usage: herdr-dev <role> <program> [args...]"
+RELAY_REFUSAL = "this is a relay role terminal; use scripts/herdr-agent for relay roles"
+
+
+class RelayTerminal(Exception):
+    pass
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    try:
+        role, program_argv = _parse_arguments(arguments)
+        terminal = _own_terminal()
+    except ValueError as error:
+        return _error(str(error))
+    try:
+        _label(terminal, role)
+    except RelayTerminal:
+        return _error(RELAY_REFUSAL)
+    try:
+        os.execvp(program_argv[0], program_argv)  # noqa: S606
+    except OSError:
+        return _error(f"could not start {program_argv[0]}", code=127)
+    return 0
+
+
+def _parse_arguments(arguments: list[str]) -> tuple[str, list[str]]:
+    if len(arguments) < 2 or not arguments[1]:
+        raise ValueError(USAGE)
+    role, program = arguments[0], arguments[1]
+    if role not in ALLOWED_ROLES:
+        raise ValueError("role must be one of: lead, reviewer, worker, scout")
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", program):
+        raise ValueError("program must not be a NAME=value environment assignment")
+    if Path(program).name == "grok" and role != "scout":
+        raise ValueError("grok must be launched with the scout role")
+    return role, arguments[1:]
+
+
+def _own_terminal() -> str:
+    if "RELAY_ROLE" in os.environ:
+        raise ValueError(RELAY_REFUSAL)
+    terminal = os.environ.get("HC_TERMINAL_ID", "")
+    if not TERMINAL_ID.fullmatch(terminal):
+        raise ValueError("not inside a Herdr terminal (HC_TERMINAL_ID missing or invalid)")
+    return terminal
+
+
+# The label only feeds the roles panel: when hc is missing, fails, or the labels can't be read,
+# say so in one line and start the agent unlabelled. A terminal already labelled relay-role
+# (it gets chat notices) is refused, so it never lands in both groups.
+def _label(terminal: str, role: str) -> None:
+    hc = shutil.which("hc")
+    if hc is None:
+        _warn("hc not found; terminal not labelled")
+        return
+    try:
+        labels = _labels(hc, terminal)
+        if labels is None:
+            _warn("could not read terminal labels; terminal not labelled")
+            return
+        if "relay-role" in labels:
+            raise RelayTerminal
+        result = subprocess.run(  # noqa: S603
+            [hc, "label", terminal, f"dev-role={role}"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        _warn("could not run hc; terminal not labelled")
+        return
+    if result.returncode != 0:
+        _warn("hc label failed; terminal not labelled")
+
+
+def _labels(hc: str, terminal: str) -> dict[str, object] | None:
+    result = subprocess.run(  # noqa: S603
+        [hc, "get", terminal, "--json"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        labels = json.loads(result.stdout).get("labels")
+    except (ValueError, AttributeError):
+        return None
+    return labels if isinstance(labels, dict) else None
+
+
+def _warn(message: str) -> None:
+    sys.stderr.write(f"herdr-dev: {message}\n")
+
+
+def _error(message: str, code: int = 1) -> int:
+    _warn(message)
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
