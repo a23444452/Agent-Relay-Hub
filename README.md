@@ -347,7 +347,7 @@ uv run ruff format .
 |---|---|
 | `src/agent_relay_hub/` | client、bridge、notify 程式 |
 | `tests/` | 測試（`test_integration_switchboard.py` 需要真實 switchboard，預設略過） |
-| `scripts/` | `herdr-agent` 啟動腳本、`relay-token-exec`（確認角色 token 後啟動 agent）、`relay-mcp-headers`（Claude Code 的 token helper） |
+| `scripts/` | `herdr-agent` 啟動腳本、`herdr-dev`（啟動開發團隊 agent 並加上 `dev-role` 標籤）、`relay-token-exec`（確認角色 token 後啟動 agent）、`relay-mcp-headers`（Claude Code 的 token helper） |
 | `config/` | openab-sb 設定範本、launchd 範本、tailnet policy 範例 |
 | `herdr/` | Herdr 角色面板 mod 與快捷鍵（選用） |
 | `.mcp.json`、`.codex/`、`.kimi-code/`、`.grok/` | 各 CLI 的專案 MCP 設定（不含 token） |

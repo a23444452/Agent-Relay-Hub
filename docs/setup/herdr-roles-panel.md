@@ -4,7 +4,7 @@
 
 | 組 | 標籤 | 由誰加上 |
 |---|---|---|
-| 開發團隊 | `dev-role=<角色>` | 手動用 `hc label`（見下方） |
+| 開發團隊 | `dev-role=<角色>` | 用 `scripts/herdr-dev` 啟動時自動加上（見下方） |
 | Relay 角色 | `relay-role=<角色>` | `scripts/herdr-agent` 啟動時自動加上 |
 
 角色是 `lead`、`reviewer`、`worker`、`scout`。開發團隊刻意不用 `relay-role`：`relay-notify` 依
@@ -53,16 +53,26 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
    { "id": "relay-roles", "type": "block", "content": { "mod": "relay-roles", "props": { "compact": true } } }
    ```
 
-4. 幫開發團隊的終端機加標籤（位址以 `hc ls` 為準）：
+4. 開發團隊的 agent 改用 `scripts/herdr-dev` 啟動（在該分頁的 repo 目錄執行）：
 
    ```bash
-   hc label <Lead 終端機> dev-role=lead
-   hc label <Reviewer 終端機> dev-role=reviewer
-   hc label <Worker 終端機> dev-role=worker
-   hc label <Scout 終端機> dev-role=scout
+   scripts/herdr-dev lead claude
+   scripts/herdr-dev reviewer codex
+   scripts/herdr-dev worker ~/.kimi-code/bin/kimi
+   scripts/herdr-dev scout grok
    ```
 
-   標籤跟著終端機走：這些終端機重開後要再加一次。Relay 角色不用手動加。
+   它用 Herdr 給每個終端機的 `HC_TERMINAL_ID` 找到自己所在的終端機，執行
+   `hc label <自己> dev-role=<角色>`，再把終端機交給後面的 CLI（`exec`）。標籤跟著終端機走，所以每次重開
+   agent 都照這樣啟動，就會自動回到「開發團隊」。
+
+   - 不讀、不傳任何 token；不開新終端機，就在目前的分頁執行。
+   - 不在 Herdr 終端機裡（沒有 `HC_TERMINAL_ID`）、角色不對、`grok` 不是 `scout`，或終端機是 relay 角色
+     （有 `RELAY_ROLE`）時拒絕啟動。
+   - 貼標籤失敗只印一行警告，CLI 照常啟動。
+
+   已經在跑、不想重開的終端機，可以直接補：`hc label <終端機> dev-role=<角色>`（位址以 `hc ls` 為準）。
+   Relay 角色由 `scripts/herdr-agent` 加標籤，不用手動處理。
 
 ## 使用
 
