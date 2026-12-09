@@ -24,7 +24,7 @@ TUI 與 daemon 不是同一份二進位。下面標出字串來自哪一份。
 
 專案 `.codex/config.toml` 的 `[mcp_servers.relay]` 只有三個鍵：`url`、`bearer_token_env_var`（值是一個識別字，長度 17）、`enabled_tools`（兩個工具名）。檔案裡沒有 token。使用者層 `~/.codex/config.toml` 沒有 `relay`，但已有其他 stdio server（例如 `node_repl`、`pencil`）。這個 repo 在使用者設定裡有 `trust_level`。
 
-0.175.0 daemon 二進位含錯誤字串 `bearer token env var is not set` 與 `MCP bearer token must not be empty`。0.174.0 CLI 二進位沒有前一句。這份 sqlite 裡也沒有這兩句，只有上面的 `initialization failed`。因此「失敗是因為 daemon 讀不到該環境變數」與架構相符，但 log 沒有把原因寫到這一句。
+0.175.0 daemon 二進位含錯誤訊息 `bearer token env var <變數名稱> is not set`（二進位裡是 `bearer token env var ` 與 ` is not set` 兩段字串，執行時把設定的變數名稱插在中間）與 `MCP bearer token must not be empty`。0.174.0 CLI 二進位沒有前一句。這份 sqlite 裡也沒有這兩句，只有上面的 `initialization failed`。因此「失敗是因為 daemon 讀不到該環境變數」與架構相符，但 log 沒有把原因寫到這一句。
 
 官方設定參考（2026-12-09 抓取的 [Configuration Reference](https://learn.chatgpt.com/docs/config-file/config-reference)）對 HTTP MCP 的憑證鍵是 `mcp_servers.<id>.bearer_token_env_var`：「Environment variable sourcing the bearer token for an MCP HTTP server.」讀的是**執行 MCP 客戶端的那個行程**的環境。共用 daemon 在 TUI 之前就已啟動，不會改用後來這個 TUI 的環境。
 
@@ -72,7 +72,7 @@ TUI 與 daemon 不是同一份二進位。下面標出字串來自哪一份。
 ## 未查到
 
 - 沒有印環境變數，所以沒有在這次查證裡直接比對 t13 與 daemon 的環境。
-- sqlite 沒有 `bearer token env var is not set` 這句，不能把 `initialization failed` 單獨當成這句錯誤的原文。
+- sqlite 沒有 `bearer token env var <變數名稱> is not set` 這句，不能把 `initialization failed` 單獨當成這句錯誤的原文。
 - 沒有查到 `bearer_token_file` 的別名或未出現在二進位裡的隱藏鍵。
 - 沒有實驗 `http_headers_helper` 失敗時會不會改送無認證請求。
 - 沒有查到 `mcp_connection_sharing` 的共享邊界說明，也沒有為了觀察它去啟動或停止 daemon。
