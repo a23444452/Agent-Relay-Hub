@@ -241,6 +241,21 @@ hc attach <終端機>                          # 進去回答信任或核准提�
 [`herdr-roles-panel.md`](docs/setup/herdr-roles-panel.md)。要收起角色終端機時用面板的「收回背景」，
 不要關分頁：關分頁會連同終端機一起結束。
 
+面板另有「開發團隊」一組，列出在分頁裡開發本專案的 agent。用 `scripts/herdr-dev <角色> <CLI>` 啟動，
+它只替自己的終端機貼上 `dev-role` 標籤再啟動 CLI：不注入角色 token，`relay-notify` 也不會送提醒給它
+（提醒只送到 `relay-role` 終端機）。但 CLI 仍會載入專案的 MCP 設定：例如在這個 repo 開的 Grok 一律
+讀 scout 的 token 檔、以 scout 身分連上聊天室（見 [`herdr-agents.md`](docs/setup/herdr-agents.md)）。
+
+```bash
+scripts/herdr-dev lead claude
+scripts/herdr-dev reviewer codex
+scripts/herdr-dev worker ~/.kimi-code/bin/kimi
+scripts/herdr-dev scout grok
+scripts/herdr-dev analyst agy        # Gemini 4 Neon（Antigravity CLI），只參與開發
+```
+
+`analyst` 只有開發團隊有，沒有 relay 角色與 token；`scripts/herdr-agent` 也不接受它。
+
 ### 命令列 client（`relay`）
 
 給本機除錯或腳本使用，直接走聊天室 API：
@@ -354,8 +369,17 @@ uv run ruff format .
 | `docs/setup/` | 安裝與設定步驟 |
 | `docs/research/` | bot 能力查證、端對端驗證結果、安全審查、各 CLI 的 MCP 查證、Codex daemon 查證 |
 
-本專案由多個 AI agent 分工開發（Lead、Reviewer、Worker、Scout），協作規範見
-[`AGENTS.md`](AGENTS.md)，任務進度見 [`PLAN.md`](PLAN.md)，架構決策見 [`STATE.md`](STATE.md)。
+本專案由五個 AI agent 分工開發：
+
+| 角色 | 模型 | 工作 |
+|---|---|---|
+| Lead | Claude Code（Opus 5.5） | 規劃、拆任務、核心實作、整合與 merge |
+| Reviewer | Codex（GPT-6.1-Sol） | 審查所有 diff、疑難 debug、架構第二意見 |
+| Worker | Kimi Code（K3.1 Pro） | 補測試、寫文件、機械式遷移等大量產出 |
+| Scout | Grok Build（Grok 4.7） | 查最新文件與 issue、找 edge case 與安全問題 |
+| Analyst | Antigravity CLI（Gemini 4 Neon） | 一次讀完 repo、log 與文件做跨檔案分析、截圖驗證、大型 diff 的第一輪審查 |
+
+協作規範見 [`AGENTS.md`](AGENTS.md)，任務進度見 [`PLAN.md`](PLAN.md)，架構決策見 [`STATE.md`](STATE.md)。
 
 ## 授權
 
