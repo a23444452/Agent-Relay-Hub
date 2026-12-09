@@ -174,10 +174,11 @@ Codex 0.174 的 TUI 預設把工作交給共用的 app-server daemon，MCP 是�
 `initialization failed`，稽核紀錄沒有它的請求。daemon 比這個終端機早啟動，環境裡沒有
 `RELAY_AGENT_TOKEN`，與這個結果相符，但 log 沒有寫出失敗的確切原因。
 
-`--no-daemon` 讓這一次啟動不連共用 daemon、改用自己的 embedded app-server；依架構推論，
-`bearer_token_env_var` 因此會讀到 `relay-token-exec` 設定的變數。這一點要以重開後的 `room_fetch`
-與稽核紀錄的 `principal` 確認。旗標只改變加上它的那次啟動；其他 Codex session 仍走共用 daemon，
-它們載入專案設定時 relay 項目的行為不因此改變。查證細節見 `docs/research/codex-daemon-mcp.md`。
+`--no-daemon` 讓這一次啟動不連共用 daemon、改用自己的 embedded app-server。2026-12-09 以
+`--no-daemon` 重開後已驗證：Codex 呼叫 `room_fetch`、`room_post` 成功，稽核紀錄的 `principal` 都是
+`reviewer`，期間沒有 `client_auth_fail`。這證明加上旗標後 relay 可以用角色 token 連線；「原本失敗是因為
+daemon 環境沒有 token」仍是與結果相符的推論，log 沒有直接寫出。旗標只改變加上它的那次啟動；其他
+Codex session 仍走共用 daemon，它們載入專案設定時 relay 項目的行為不因此改變。查證細節見 `docs/research/codex-daemon-mcp.md`。
 
 ### Kimi（worker）
 
