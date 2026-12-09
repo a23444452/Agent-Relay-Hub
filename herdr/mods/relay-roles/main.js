@@ -1,0 +1,229 @@
+// Role terminals in two groups: the dev team (label dev-role=<role>) and the relay chat members
+// (label relay-role=<role>). Show each in a tab, jump to it, or park it again.
+// props: {compact: true} for the sidebar block; {menu: {key, address}} for a row's right-click popup.
+
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { terminals, panes, run, theme, props, shared, setShared, openOverlay, closeOverlay, nextCommand, checking } from "herdr";
+
+const ROLES = ["lead", "reviewer", "worker", "scout"];
+const GROUPS = [
+  { key: "dev-role", title: "開發團隊" },
+  { key: "relay-role", title: "Relay 角色" },
+];
+const RELAY = "relay-role";
+// The sidebar block's id in layouts/minimalistic.json; its height follows what is unfolded.
+const BLOCK_ID = "relay-roles";
+const FOLDS = "relay-roles.folds";
+const ROW = 26;
+const STATUS = { working: "工作中", blocked: "等你回應", done: "完成", idle: "閒置" };
+
+function roleTerminals(key) {
+  return terminals()
+    .filter((t) => ROLES.includes(t.labels?.[key]) && t.state === "live")
+    .sort((a, b) => ROLES.indexOf(a.labels[key]) - ROLES.indexOf(b.labels[key]));
+}
+
+function hasPane(address) {
+  return panes().some((p) => p.terminal === address);
+}
+
+function statusColor(t, status) {
+  return { working: t.working, blocked: t.blocked, done: t.done, idle: t.idle }[status] ?? t.unknown;
+}
+
+function button(id, label, t, onClick) {
+  return div().id(id).px(8).py(2).rounded(4).border(1).border_color(t.border)
+    .text_size(12).hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => { onClick(); cx.notify(); })
+    .child(label);
+}
+
+// Show a terminal: go to its pane, or give it a tab first when it has none.
+function showTerminal(address) {
+  if (hasPane(address)) run("pane.focus", { terminal: address });
+  else run("terminal.keep", { terminal: address, place: "tab" });
+}
+
+// Jump to a relay role and close the overlay this copy is shown in, if any.
+function jumpTo(role) {
+  const term = roleTerminals(RELAY).find((x) => x.labels[RELAY] === role);
+  if (!term) return;
+  showTerminal(term.address);
+  const overlay = props()?.overlay;
+  if (overlay != null) closeOverlay(overlay);
+}
+
+function folds() {
+  const f = shared(FOLDS);
+  return f && typeof f === "object" ? f : {};
+}
+
+function toggleFold(key) {
+  const f = folds();
+  setShared(FOLDS, { ...f, [key]: !f[key] });
+}
+
+// Height of the sidebar block: a header per group with terminals, plus its rows when unfolded.
+function compactHeight() {
+  const f = folds();
+  const rows = GROUPS.reduce((sum, g) => {
+    const n = roleTerminals(g.key).length;
+    return n === 0 ? sum : sum + 1 + (f[g.key] ? 0 : n);
+  }, 0);
+  return Math.max(rows, 1) * ROW + 8;
+}
+
+function openMenu(key, address) {
+  openOverlay({ mod: "relay-roles", kind: "popup", width: 160, height: 120, props: { menu: { key, address } } });
+}
+
+export default class RelayRoles extends View {
+  init(_props, cx) {
+    this.h = cx.focus_handle();
+    if (checking() || props()?.menu) return;
+    if (props()?.compact) {
+      // Keep the block as tall as its content when groups fold or terminals come and go.
+      cx.spawn(async (cx) => {
+        for (;;) {
+          this.fit();
+          await cx.sleep(3000);
+        }
+      });
+      return;
+    }
+    // Shown as an overlay: take the keyboard after the first frame, so 1-4 reach this panel.
+    if (props()?.overlay != null) {
+      cx.spawn(async (cx) => { await cx.sleep(0); this.h.focus(); });
+    }
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (c === "focus") this.h.focus();
+        else if (typeof c === "string" && c.startsWith("show-")) jumpTo(c.slice(5));
+        cx.notify();
+      }
+    });
+  }
+
+  fit() {
+    const px = compactHeight();
+    if (px === this.px) return;
+    this.px = px;
+    run("layout.resize", { id: BLOCK_ID, px });
+  }
+
+  // Digits 1-4 with no modifier jump to that relay role; everything else passes on.
+  onKey(e, cx) {
+    const m = e.modifiers ?? {};
+    if (m.control || m.alt || m.platform || m.shift || m.function) return;
+    const role = ROLES[Number(e.key) - 1];
+    if (!role) return;
+    cx.stop_propagation();
+    jumpTo(role);
+    cx.notify();
+  }
+
+  row(key, term, t) {
+    const role = term.labels[key];
+    const status = term.status ?? "unknown";
+    const addr = term.address;
+    const actions = hasPane(addr)
+      ? [button(`go-${addr}`, "前往", t, () => run("pane.focus", { terminal: addr })),
+         button(`park-${addr}`, "收回背景", t, () => run("terminal.park", { terminal: addr }))]
+      : [button(`keep-${addr}`, "開成分頁", t, () => run("terminal.keep", { terminal: addr, place: "tab" }))];
+    const num = key === RELAY ? String(ROLES.indexOf(role) + 1) : "";
+    return h_flex().id(`row-${addr}`).gap(10).px(10).py(6).items_center().rounded(4)
+      .hover((s) => s.bg(t.raised))
+      .on_mouse_down("right", () => openMenu(key, addr))
+      .child(div().w(8).h(8).rounded(4).bg(statusColor(t, status)))
+      .child(div().w(16).text_color(t.dim).child(num))
+      .child(div().w(72).font_semibold().child(role))
+      .child(div().w(44).text_color(t.muted).child(addr))
+      .child(div().flex_1().truncate().text_color(t.dim).child(`${term.name ?? ""} · ${STATUS[status] ?? status}`))
+      .child(h_flex().gap(6).children(actions));
+  }
+
+  // One line per role for a narrow sidebar block: click to jump, right-click for more.
+  compactRow(key, term, t) {
+    const status = term.status ?? "unknown";
+    const addr = term.address;
+    return h_flex().id(`mini-${addr}`).h(26).flex_none().px(8).gap(8).items_center().rounded(7)
+      .cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { showTerminal(addr); cx.notify(); })
+      .on_mouse_down("right", () => openMenu(key, addr))
+      .child(div().w(7).h(7).flex_none().rounded(4).bg(statusColor(t, status)))
+      .child(div().flex_1().min_w(0).truncate().child(term.labels[key]))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(STATUS[status] ?? status));
+  }
+
+  renderCompact(t) {
+    const f = folds();
+    const sections = GROUPS.flatMap((g) => {
+      const list = roleTerminals(g.key);
+      if (list.length === 0) return [];
+      const folded = Boolean(f[g.key]);
+      const head = h_flex().id(`head-${g.key}`).h(ROW).flex_none().px(8).gap(6).items_center().rounded(7)
+        .text_size(11.5).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .on_click((_e, cx) => { toggleFold(g.key); this.fit(); cx.notify(); })
+        .child(div().w(10).flex_none().child(folded ? "▸" : "▾"))
+        .child(div().flex_1().child(g.title))
+        .when(folded, (el) => el.child(div().flex_none().child(this.summary(list))));
+      return folded ? [head] : [head, ...list.map((term) => this.compactRow(g.key, term, t))];
+    });
+    return v_flex().id("root").size_full().min_h(0).bg(t.chrome).text_size(13).text_color(t.foreground)
+      .child(v_flex().flex_1().min_h(0).px(8).overflow_y_scrollbar()
+        .when(sections.length === 0, (el) => el.child(div().px(8).text_size(12).text_color(t.dim).child("沒有執行中的角色")))
+        .children(sections));
+  }
+
+  // A folded group's line: how many need you or are working, else how many there are.
+  summary(list) {
+    const blocked = list.filter((x) => x.status === "blocked").length;
+    const working = list.filter((x) => x.status === "working").length;
+    if (blocked) return `${blocked} 個${STATUS.blocked}`;
+    if (working) return `${working} 個${STATUS.working}`;
+    return String(list.length);
+  }
+
+  // The right-click popup for one terminal.
+  renderMenu(t, menu) {
+    const overlay = props()?.overlay;
+    const close = () => { if (overlay != null) closeOverlay(overlay); };
+    const term = terminals().find((x) => x.address === menu.address && x.state === "live");
+    const item = (id, label, act) => div().id(id).px(10).py(5).rounded(5).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { act(); close(); cx.notify(); })
+      .child(label);
+    if (!term) return v_flex().id("root").p(6).text_size(13).text_color(t.dim).child("終端機已結束");
+    const shown = hasPane(term.address);
+    return v_flex().id("root").p(4).gap(2).text_size(13).text_color(t.foreground)
+      .child(div().px(10).py(4).text_size(11.5).text_color(t.dim).child(`${term.labels[menu.key]} · ${term.address}`))
+      .child(item("m-go", shown ? "前往" : "開成分頁", () => showTerminal(term.address)))
+      .when(shown, (el) => el.child(item("m-park", "收回背景", () => run("terminal.park", { terminal: term.address }))));
+  }
+
+  render(cx) {
+    const t = theme();
+    const p = props() ?? {};
+    if (p.menu) return this.renderMenu(t, p.menu);
+    if (p.compact) return this.renderCompact(t);
+    const overlay = p.overlay;
+    const sections = GROUPS.flatMap((g) => {
+      const list = roleTerminals(g.key);
+      return [
+        div().pt(6).text_size(12).font_semibold().text_color(t.muted).child(g.title),
+        ...(list.length === 0
+          ? [div().px(10).text_color(t.dim).child("沒有執行中的終端機。")]
+          : list.map((term) => this.row(g.key, term, t))),
+      ];
+    });
+    return v_flex().id("root").track_focus(this.h).on_key_down((e, cx) => this.onKey(e, cx))
+      .size_full().bg(t.surface).p(12).gap(4).text_size(13).text_color(t.foreground)
+      .child(h_flex().justify_between().items_center()
+        .child(div().font_semibold().child("角色終端機"))
+        .when(overlay != null, (el) => el.child(button("close", "關閉", t, () => closeOverlay(overlay)))))
+      .children(sections)
+      .child(div().pt(6).text_size(12).text_color(t.dim).child("按 1–4 跳到 Relay 角色；右鍵看更多動作；Esc 關閉"));
+  }
+}

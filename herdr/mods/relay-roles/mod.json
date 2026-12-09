@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Relay 角色",
+  "overlay": { "kind": "dialog", "width": 520 },
+  "palette": [{ "title": "Relay 角色", "command": "mod.open", "args": { "name": "relay-roles" }, "words": "relay reviewer worker scout lead" }]
+}
