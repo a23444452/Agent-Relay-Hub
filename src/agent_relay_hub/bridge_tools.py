@@ -5,6 +5,7 @@ say which caller made a call. So ``room_fetch`` keeps no state: each caller pass
 ``after``/``epoch`` it got back last time and stores the ``next`` cursor it receives.
 """
 
+import json
 from typing import Any, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -132,14 +133,17 @@ async def _fetch(room: Room, arguments: _FetchArguments) -> dict[str, Any]:
     following = next_cursor(cursor, result)
     messages = [_message_view(item) for item in result.messages]
     summary = f"{len(messages)} message(s); next after={following.after} epoch={following.epoch}."
+    structured = {
+        "messages": messages,
+        "next": {"after": following.after, "epoch": following.epoch},
+        "reset": result.reset,
+        "latest": result.latest,
+    }
+    # Some clients (Grok CLI) only hand the text block to the model, so it carries the same JSON.
+    payload = json.dumps(structured, ensure_ascii=False, separators=(",", ":"))
     return {
-        "content": [{"type": "text", "text": f"{summary} {UNTRUSTED_NOTE}"}],
-        "structuredContent": {
-            "messages": messages,
-            "next": {"after": following.after, "epoch": following.epoch},
-            "reset": result.reset,
-            "latest": result.latest,
-        },
+        "content": [{"type": "text", "text": f"{summary} {UNTRUSTED_NOTE}\n{payload}"}],
+        "structuredContent": structured,
         "isError": False,
     }
 

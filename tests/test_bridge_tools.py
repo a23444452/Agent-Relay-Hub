@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from agent_relay_hub.bridge_tools import TOOLS, InvalidParams, UnknownTool, call_tool
@@ -108,6 +110,18 @@ async def test_room_fetch_passes_cursor_and_returns_next_cursor() -> None:
     assert content["next"] == {"after": 13, "epoch": 50}
     assert content["reset"] is False
     assert "untrusted" in result["content"][0]["text"]
+
+
+async def test_room_fetch_text_carries_the_same_json_for_text_only_clients() -> None:
+    room = FakeRoom(page([{**raw(12), "body": "E2E 測試"}]))
+
+    result = await call_tool(room, "room_fetch", {"after": 11, "epoch": 50})
+
+    text = result["content"][0]["text"]
+    summary, _, payload = text.partition("\n")
+    assert "untrusted" in summary
+    assert json.loads(payload) == result["structuredContent"]
+    assert "E2E 測試" in payload  # not escaped to \\uXXXX
 
 
 async def test_room_fetch_defaults_to_start_and_no_wait() -> None:
