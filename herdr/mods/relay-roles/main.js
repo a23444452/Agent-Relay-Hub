@@ -6,10 +6,11 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { terminals, panes, spaces, run, theme, props, shared, setShared, openOverlay, closeOverlay, nextCommand, checking } from "herdr";
 
+// Relay roles (also the 1-4 keys); the dev team adds the analyst, which has no relay token.
 const ROLES = ["lead", "reviewer", "worker", "scout"];
 const GROUPS = [
-  { key: "dev-role", title: "開發團隊" },
-  { key: "relay-role", title: "Relay 角色" },
+  { key: "dev-role", title: "開發團隊", roles: [...ROLES, "analyst"] },
+  { key: "relay-role", title: "Relay 角色", roles: ROLES },
 ];
 const RELAY = "relay-role";
 // The sidebar block's id in layouts/minimalistic.json; its height follows what is unfolded.
@@ -19,9 +20,10 @@ const ROW = 26;
 const STATUS = { working: "工作中", blocked: "等你回應", done: "完成", idle: "閒置" };
 
 function roleTerminals(key) {
+  const roles = GROUPS.find((g) => g.key === key)?.roles ?? ROLES;
   return terminals()
-    .filter((t) => ROLES.includes(t.labels?.[key]) && t.state === "live")
-    .sort((a, b) => ROLES.indexOf(a.labels[key]) - ROLES.indexOf(b.labels[key]));
+    .filter((t) => roles.includes(t.labels?.[key]) && t.state === "live")
+    .sort((a, b) => roles.indexOf(a.labels[key]) - roles.indexOf(b.labels[key]));
 }
 
 // The space a terminal belongs to: its herdr.space id's name, else the first part of its
