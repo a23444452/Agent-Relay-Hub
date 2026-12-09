@@ -67,9 +67,10 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
    agent 都照這樣啟動，就會自動回到「開發團隊」。
 
    - 不讀、不傳任何 token；不開新終端機，就在目前的分頁執行。
-   - 不在 Herdr 終端機裡（沒有 `HC_TERMINAL_ID`）、角色不對、`grok` 不是 `scout`，或終端機是 relay 角色
-     （有 `RELAY_ROLE`）時拒絕啟動。
-   - 貼標籤失敗只印一行警告，CLI 照常啟動。
+   - 不在 Herdr 終端機裡（沒有 `HC_TERMINAL_ID`）、角色不對、`grok` 不是 `scout` 時拒絕啟動。
+   - 終端機是 relay 角色時拒絕啟動：環境裡有 `RELAY_ROLE`（空值也算），或 `hc get` 讀到終端機已有
+     `relay-role` 標籤。這樣同一個終端機不會同時列在兩組，開發用的 agent 也不會收到聊天室提醒。
+   - 找不到 `hc`、讀不到終端機標籤或貼標籤失敗時，不貼標籤、只印一行警告，CLI 照常啟動。
 
    已經在跑、不想重開的終端機，可以直接補：`hc label <終端機> dev-role=<角色>`（位址以 `hc ls` 為準）。
    Relay 角色由 `scripts/herdr-agent` 加標籤，不用手動處理。
