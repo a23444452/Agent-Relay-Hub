@@ -4,7 +4,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { terminals, panes, run, theme, props, shared, setShared, openOverlay, closeOverlay, nextCommand, checking } from "herdr";
+import { terminals, panes, spaces, run, theme, props, shared, setShared, openOverlay, closeOverlay, nextCommand, checking } from "herdr";
 
 const ROLES = ["lead", "reviewer", "worker", "scout"];
 const GROUPS = [
@@ -22,6 +22,16 @@ function roleTerminals(key) {
   return terminals()
     .filter((t) => ROLES.includes(t.labels?.[key]) && t.state === "live")
     .sort((a, b) => ROLES.indexOf(a.labels[key]) - ROLES.indexOf(b.labels[key]));
+}
+
+// The space a terminal belongs to: its herdr.space id's name, else the first part of its
+// `where` label ("<space> / <tab>"), which background terminals have too.
+function spaceOf(term) {
+  const id = term.labels?.["herdr.space"];
+  const named = id ? spaces().find((s) => s.id === id)?.name : null;
+  if (named) return named;
+  const where = term.labels?.where;
+  return typeof where === "string" ? where.split(" / ")[0] : "";
 }
 
 function hasPane(address) {
@@ -75,7 +85,7 @@ function compactHeight() {
 }
 
 function openMenu(key, address) {
-  openOverlay({ mod: "relay-roles", kind: "popup", width: 160, height: 120, props: { menu: { key, address } } });
+  openOverlay({ mod: "relay-roles", kind: "popup", width: 220, height: 120, props: { menu: { key, address } } });
 }
 
 export default class RelayRoles extends View {
@@ -140,6 +150,7 @@ export default class RelayRoles extends View {
       .child(div().w(16).text_color(t.dim).child(num))
       .child(div().w(72).font_semibold().child(role))
       .child(div().w(44).text_color(t.muted).child(addr))
+      .child(div().w(120).truncate().text_color(t.muted).child(spaceOf(term)))
       .child(div().flex_1().truncate().text_color(t.dim).child(`${term.name ?? ""} · ${STATUS[status] ?? status}`))
       .child(h_flex().gap(6).children(actions));
   }
@@ -153,7 +164,8 @@ export default class RelayRoles extends View {
       .on_click((_e, cx) => { showTerminal(addr); cx.notify(); })
       .on_mouse_down("right", () => openMenu(key, addr))
       .child(div().w(7).h(7).flex_none().rounded(4).bg(statusColor(t, status)))
-      .child(div().flex_1().min_w(0).truncate().child(term.labels[key]))
+      .child(div().flex_none().child(term.labels[key]))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.muted).child(spaceOf(term)))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(STATUS[status] ?? status));
   }
 
@@ -198,7 +210,7 @@ export default class RelayRoles extends View {
     if (!term) return v_flex().id("root").p(6).text_size(13).text_color(t.dim).child("終端機已結束");
     const shown = hasPane(term.address);
     return v_flex().id("root").p(4).gap(2).text_size(13).text_color(t.foreground)
-      .child(div().px(10).py(4).text_size(11.5).text_color(t.dim).child(`${term.labels[menu.key]} · ${term.address}`))
+      .child(div().px(10).py(4).text_size(11.5).text_color(t.dim).child(`${term.labels[menu.key]} · ${spaceOf(term)} · ${term.address}`))
       .child(item("m-go", shown ? "前往" : "開成分頁", () => showTerminal(term.address)))
       .when(shown, (el) => el.child(item("m-park", "收回背景", () => run("terminal.park", { terminal: term.address }))));
   }

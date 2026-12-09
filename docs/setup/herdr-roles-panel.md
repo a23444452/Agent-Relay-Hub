@@ -72,16 +72,34 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
      `relay-role` 標籤。這樣同一個終端機不會同時列在兩組，開發用的 agent 也不會收到聊天室提醒。
    - 找不到 `hc`、讀不到終端機標籤或貼標籤失敗時，不貼標籤、只印一行警告，CLI 照常啟動。
 
+   在別的 space（工作目錄不是這個 repo）也要能用時，把它連進 `PATH` 上的目錄，例如 `~/.local/bin`
+   （同名檔案已存在就不要覆蓋）：
+
+   ```bash
+   mkdir -p ~/.local/bin
+   link=~/.local/bin/herdr-dev
+   if [ -e "$link" ] || [ -L "$link" ]; then
+     echo "已有 $link，沒有建立連結" >&2
+   else
+     ln -s "$PWD/scripts/herdr-dev" "$link"
+   fi
+   command -v herdr-dev || echo "~/.local/bin 不在 PATH 裡，請加進 shell 設定" >&2
+   ```
+
+   之後在任何 space 都可以直接打 `herdr-dev lead claude`。連結指向這個 repo，repo 搬家或刪除時要重連。
+
    已經在跑、不想重開的終端機，可以直接補：`hc label <終端機> dev-role=<角色>`（位址以 `hc ls` 為準）。
    Relay 角色由 `scripts/herdr-agent` 加標籤，不用手動處理。
 
 ## 使用
 
 - `⌘⇧R` 或命令面板的「Relay 角色」開關浮動面板。按 `1`–`4` 跳到 Relay 角色的 lead、reviewer、worker、
-  scout，Esc 關閉。每列有「前往」「收回背景」「開成分頁」。
-- 側欄版本每個角色一行（狀態點、角色、狀態），點一下就跳過去；點組標題（▾／▸）收合或展開，收合時顯示
+  scout，Esc 關閉。每列有終端機位址、所在的 space，以及「前往」「收回背景」「開成分頁」。
+- 側欄版本每個角色一行（狀態點、角色、所在的 space、狀態），點一下就跳過去；點組標題（▾／▸）收合或展開，收合時顯示
   幾個在等你回應或工作中。
-- 兩個版本都可以在列上按右鍵，選「前往／開成分頁」或「收回背景」。
+- 兩個版本都可以在列上按右鍵，選「前往／開成分頁」或「收回背景」；選單標題寫著角色、space 與終端機位址。
+- space 名稱取自終端機的 `herdr.space` 標籤；在背景開的終端機（例如 relay 角色）沒有這個標籤，改用
+  `where` 標籤的第一段。不同 space 的同名角色會各列一行，靠 space 欄區分。
 - 終端機已有 pane 就切過去；在背景就先開成分頁。
 
 **要收起角色終端機，用「收回背景」，不要關分頁或 pane**（`⌘W`、×）。Herdr 關分頁會連同裡面的終端機
