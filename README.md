@@ -241,8 +241,10 @@ hc attach <終端機>                          # 進去回答信任或核准提�
 [`herdr-roles-panel.md`](docs/setup/herdr-roles-panel.md)。要收起角色終端機時用面板的「收回背景」，
 不要關分頁：關分頁會連同終端機一起結束。
 
-面板另有「開發團隊」一組，列出在分頁裡開發本專案的 agent。它們不帶 token、不加入聊天室，用
-`scripts/herdr-dev <角色> <CLI>` 啟動，啟動時替自己的終端機貼上 `dev-role` 標籤：
+面板另有「開發團隊」一組，列出在分頁裡開發本專案的 agent。用 `scripts/herdr-dev <角色> <CLI>` 啟動，
+它只替自己的終端機貼上 `dev-role` 標籤再啟動 CLI：不注入角色 token，`relay-notify` 也不會送提醒給它
+（提醒只送到 `relay-role` 終端機）。但 CLI 仍會載入專案的 MCP 設定：例如在這個 repo 開的 Grok 一律
+讀 scout 的 token 檔、以 scout 身分連上聊天室（見 [`herdr-agents.md`](docs/setup/herdr-agents.md)）。
 
 ```bash
 scripts/herdr-dev lead claude
