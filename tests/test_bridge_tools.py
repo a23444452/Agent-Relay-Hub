@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from agent_relay_hub.bridge_daemon import MAX_FRAME
 from agent_relay_hub.bridge_tools import TOOLS, InvalidParams, UnknownTool, call_tool
 from agent_relay_hub.client import AuthenticationError, RoomConnectionError
 from agent_relay_hub.models import FetchResult, Message
@@ -122,6 +123,30 @@ async def test_room_fetch_text_carries_the_same_json_for_text_only_clients() -> 
     assert "untrusted" in summary
     assert json.loads(payload) == result["structuredContent"]
     assert "E2E 測試" in payload  # not escaped to \\uXXXX
+
+
+async def test_room_fetch_pages_large_bodies_under_the_frame_limit() -> None:
+    body = "測" * (64 * 1024 // 3)  # the largest valid body, all three-byte characters
+    room = FakeRoom(page([{**raw(index), "body": body} for index in range(1, 101)]))
+
+    result = await call_tool(room, "room_fetch", {"after": 0, "epoch": 50})
+
+    returned = [item["id"] for item in result["structuredContent"]["messages"]]
+    assert 0 < len(returned) < 100
+    assert returned == list(range(1, len(returned) + 1))
+    assert result["structuredContent"]["next"] == {"after": returned[-1], "epoch": 50}
+    frame = json.dumps({"jsonrpc": "2.0", "id": 1, "result": result})  # as bridge_rpc sends it
+    assert len(frame.encode()) < MAX_FRAME // 2
+
+
+async def test_room_fetch_always_returns_one_message_even_over_budget(monkeypatch) -> None:
+    monkeypatch.setattr("agent_relay_hub.bridge_tools.PAGE_BUDGET", 1)
+    room = FakeRoom(page([raw(12), raw(13)]))
+
+    result = await call_tool(room, "room_fetch", {"after": 11, "epoch": 50})
+
+    assert [item["id"] for item in result["structuredContent"]["messages"]] == [12]
+    assert result["structuredContent"]["next"] == {"after": 12, "epoch": 50}
 
 
 async def test_room_fetch_defaults_to_start_and_no_wait() -> None:
