@@ -1,0 +1,104 @@
+# Herdr 角色面板（選用）
+
+在 herdr desktop 裡列出各角色的終端機，點一下就跳過去。終端機分兩組，都依標籤找，不寫死 `t<n>` 位址：
+
+| 組 | 標籤 | 由誰加上 |
+|---|---|---|
+| 開發團隊 | `dev-role=<角色>` | 手動用 `hc label`（見下方） |
+| Relay 角色 | `relay-role=<角色>` | `scripts/herdr-agent` 啟動時自動加上 |
+
+角色是 `lead`、`reviewer`、`worker`、`scout`。開發團隊刻意不用 `relay-role`：`relay-notify` 依
+`relay-role` 送聊天室提醒，開發用的終端機不該收到。
+
+檔案在 [`herdr/`](../../herdr/)：
+
+| 檔案 | 內容 |
+|---|---|
+| `herdr/mods/relay-roles/main.js`、`mod.json` | 面板（Herdr mod） |
+| `herdr/keys.json` | 開關面板的快捷鍵 `⌘⇧R` |
+
+## 會做什麼、碰到什麼
+
+- 只讀 Herdr 自己的終端機與 pane 清單（`terminals()`、`panes()`），不連網、不執行程式、不讀檔案。
+- 執行的 Herdr 指令：`pane.focus`、`terminal.keep {place: "tab"}`、`terminal.park`，以及側欄版本調整
+  自己高度的 `layout.resize`。
+- 收合狀態存在 Herdr 的 shared 值 `relay-roles.folds`。
+- 不碰 token、secret，也不讀 `~/.config/openab-sb/`。
+
+## 安裝
+
+Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
+
+1. 在 repo 目錄複製 mod。同名路徑（含符號連結）已存在時**不覆蓋、不安裝**：
+
+   ```bash
+   dest=~/.config/herdr-app/mods/relay-roles
+   if [ -e "$dest" ] || [ -L "$dest" ]; then
+     echo "已有 $dest，沒有安裝" >&2
+   else
+     cp -R herdr/mods/relay-roles "$dest" && herdr-app check "$dest"
+   fi
+   ```
+
+   印出「沒有安裝」就停在這裡，不要做後面的步驟：那是別的 mod，或之前裝過的版本。要裝這個版本，先把
+   原本的資料夾改名或移走，再重跑一次。
+
+2. 把 `herdr/keys.json` 的 `cmd-shift-r` 合併進 app home 的 `keys.json` 的 `global`。先備份；`⌘⇧R`
+   已有用途時先決定要不要換。改壞時 Herdr 會寫出 `keys.error`。
+
+3. （選用）放進側欄：在自己的版面（`layouts/<名稱>.json`，不能是 Herdr 內建版面）裡想放的 column 加一個
+   block，`id` 必須是 `relay-roles`，面板會依內容用 `layout.resize` 調整它的高度：
+
+   ```json
+   { "id": "relay-roles", "type": "block", "content": { "mod": "relay-roles", "props": { "compact": true } } }
+   ```
+
+4. 幫開發團隊的終端機加標籤（位址以 `hc ls` 為準）：
+
+   ```bash
+   hc label <Lead 終端機> dev-role=lead
+   hc label <Reviewer 終端機> dev-role=reviewer
+   hc label <Worker 終端機> dev-role=worker
+   hc label <Scout 終端機> dev-role=scout
+   ```
+
+   標籤跟著終端機走：這些終端機重開後要再加一次。Relay 角色不用手動加。
+
+## 使用
+
+- `⌘⇧R` 或命令面板的「Relay 角色」開關浮動面板。按 `1`–`4` 跳到 Relay 角色的 lead、reviewer、worker、
+  scout，Esc 關閉。每列有「前往」「收回背景」「開成分頁」。
+- 側欄版本每個角色一行（狀態點、角色、狀態），點一下就跳過去；點組標題（▾／▸）收合或展開，收合時顯示
+  幾個在等你回應或工作中。
+- 兩個版本都可以在列上按右鍵，選「前往／開成分頁」或「收回背景」。
+- 終端機已有 pane 就切過去；在背景就先開成分頁。
+
+**要收起角色終端機，用「收回背景」，不要關分頁或 pane**（`⌘W`、×）。Herdr 關分頁會連同裡面的終端機
+一起結束（退出碼 129），角色就得重新啟動。
+
+## 移除與還原
+
+1. 從版面拿掉 `relay-roles` block，從 `keys.json` 拿掉 `cmd-shift-r`（或還原安裝前的備份）。
+2. 在 repo 目錄刪除 mod。只有內容和本 repo 的 `main.js`、`mod.json` 相同時才刪，避免誤刪同名的其他
+   mod 或改過的版本（`herdr-app check` 自己產生的 `gpui-kit.d.ts`、`jsconfig.json` 不比對）：
+
+   ```bash
+   dest=~/.config/herdr-app/mods/relay-roles
+   if cmp -s herdr/mods/relay-roles/main.js "$dest/main.js" \
+     && cmp -s herdr/mods/relay-roles/mod.json "$dest/mod.json"; then
+     rm -r "$dest"
+   else
+     echo "$dest 不是本 repo 這個版本的面板，沒有刪除" >&2
+   fi
+   ```
+
+   之後 repo 更新過時，比對會不符；請切回安裝時的版本再刪，或自己確認那是這個面板後手動刪除。
+
+3. （選用）拿掉開發團隊的標籤：`hc label <終端機> dev-role=`。
+
+## 寫 mod 時踩過的坑
+
+- 浮動面板打開時鍵盤焦點仍在終端機上，`mod:relay-roles` 區段的按鍵不會生效。面板改成自己拿焦點、
+  用 `on_key_down` 處理 `1`–`4`；`keys.json` 不要再加 `mod:relay-roles` 區段，會重複觸發。
+- 不能在 `render` 裡呼叫 `focus()`（面板會顯示「This view could not be rendered」）。要在 `init` 用
+  `cx.spawn` 等第一個畫面畫完再呼叫。
