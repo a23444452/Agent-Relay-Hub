@@ -29,13 +29,19 @@
 
 Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
 
-1. 複製 mod，**不要覆蓋**同名資料夾：
+1. 在 repo 目錄複製 mod。同名路徑（含符號連結）已存在時**不覆蓋、不安裝**：
 
    ```bash
-   test ! -e ~/.config/herdr-app/mods/relay-roles \
-     && cp -R herdr/mods/relay-roles ~/.config/herdr-app/mods/
-   herdr-app check ~/.config/herdr-app/mods/relay-roles
+   dest=~/.config/herdr-app/mods/relay-roles
+   if [ -e "$dest" ] || [ -L "$dest" ]; then
+     echo "已有 $dest，沒有安裝" >&2
+   else
+     cp -R herdr/mods/relay-roles "$dest" && herdr-app check "$dest"
+   fi
    ```
+
+   印出「沒有安裝」就停在這裡，不要做後面的步驟：那是別的 mod，或之前裝過的版本。要裝這個版本，先把
+   原本的資料夾改名或移走，再重跑一次。
 
 2. 把 `herdr/keys.json` 的 `cmd-shift-r` 合併進 app home 的 `keys.json` 的 `global`。先備份；`⌘⇧R`
    已有用途時先決定要不要換。改壞時 Herdr 會寫出 `keys.error`。
@@ -73,7 +79,21 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
 ## 移除與還原
 
 1. 從版面拿掉 `relay-roles` block，從 `keys.json` 拿掉 `cmd-shift-r`（或還原安裝前的備份）。
-2. 刪除 `~/.config/herdr-app/mods/relay-roles/`。
+2. 在 repo 目錄刪除 mod。只有內容和本 repo 的 `main.js`、`mod.json` 相同時才刪，避免誤刪同名的其他
+   mod 或改過的版本（`herdr-app check` 自己產生的 `gpui-kit.d.ts`、`jsconfig.json` 不比對）：
+
+   ```bash
+   dest=~/.config/herdr-app/mods/relay-roles
+   if cmp -s herdr/mods/relay-roles/main.js "$dest/main.js" \
+     && cmp -s herdr/mods/relay-roles/mod.json "$dest/mod.json"; then
+     rm -r "$dest"
+   else
+     echo "$dest 不是本 repo 這個版本的面板，沒有刪除" >&2
+   fi
+   ```
+
+   之後 repo 更新過時，比對會不符；請切回安裝時的版本再刪，或自己確認那是這個面板後手動刪除。
+
 3. （選用）拿掉開發團隊的標籤：`hc label <終端機> dev-role=`。
 
 ## 寫 mod 時踩過的坑
