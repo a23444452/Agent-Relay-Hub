@@ -15,9 +15,11 @@
 | # | 項目 | 來源 | 我們能怎麼用 | 改動 | 推薦度 |
 |---|---|---|---|---|---|
 | 1 | `sbcli poll --once` / `fetch` | [v0.6.0](https://github.com/openabdev/openab-sb/releases/tag/v0.6.0)、[PR #40](https://github.com/openabdev/openab-sb/pull/40)、[PR #41](https://github.com/openabdev/openab-sb/pull/41) | 本機除錯時手動看聊天室內容 | S | 中（只限除錯） |
-| 2 | `sbcli send` | 同上 | 不用：會寫進不合本 repo 契約的訊息 | S | 低 |
-| 3 | 信任系統憑證庫、`--ca-cert` | [v0.6.1](https://github.com/openabdev/openab-sb/releases/tag/v0.6.1)、[PR #43](https://github.com/openabdev/openab-sb/pull/43)、[PR #45](https://github.com/openabdev/openab-sb/pull/45)（測試） | 用不到：聊天室走 loopback HTTP；tailnet HTTPS 只轉發 `/mcp` | S | 低 |
+| 2 | `sbcli send` | 同上 | 不用：預設值不合本 repo 契約，指定了也不驗證 | S | 低 |
+| 3 | 信任系統憑證庫、`--ca-cert` | [v0.6.1](https://github.com/openabdev/openab-sb/releases/tag/v0.6.1)、[PR #43](https://github.com/openabdev/openab-sb/pull/43) | 用不到：聊天室走 loopback HTTP；tailnet HTTPS 只轉發 `/mcp` | S | 低 |
 | 4 | 發行流程可重跑 | [PR #31](https://github.com/openabdev/openab-sb/pull/31) | 上游 CI，與我們無關 | — | 低 |
+
+v0.6.1 之後 `main` 只多了 [PR #45](https://github.com/openabdev/openab-sb/pull/45)，補 `--ca-cert` 的測試，不在任何發行版裡。
 
 [PR #46](https://github.com/openabdev/openab-sb/pull/46)（已關閉、未合併）想在 `sbcli/README.md` 記下「`poll --once` 跑在背景，結束時喚醒 agent」的用法。這跟本 repo 的 `relay-notify` 解同一個問題，但做法不同，見下節。
 
@@ -26,7 +28,7 @@
 出處：[`sbcli/src/main.rs`](https://github.com/openabdev/openab-sb/blob/v0.6.1/sbcli/src/main.rs)、[`sbcli/README.md`](https://github.com/openabdev/openab-sb/blob/v0.6.1/sbcli/README.md)。
 
 - **路徑**：`sbcli` 打 `/chat/{room}/send` 與 `/chat/{room}/fetch`。v0.5.0 README 把 `/chat/{room}/…` 標成 `/room/{room}/…` 的已棄用別名（同一個 handler），寫明「至少保留一個版本」。0.6 沒改伺服器，所以別名還在；0.6 之後的版本可能拿掉。
-- **契約**：`--from` 與 `--session` 預設都是 `agy`，`--type` 預設 `message`。`sbcli` 不檢查本 repo 的角色名稱，也不檢查 `task|answer|report|ping`。用它 `send` 的訊息進得了聊天室，但本 repo 的 `relay` 會把它標成不合契約。
+- **契約**：`--from` 與 `--session` 預設都是 `agy`，`--type` 預設 `message`。可以用 `--from`、`--type` 指定本 repo 的合法值，但 `sbcli` 不檢查角色名稱，也不檢查 `task|answer|report|ping`，打錯或用預設值就會送出本 repo 的 `relay` 判為不合契約的訊息。
 - **水位與 inbox**：`poll` 把新訊息追加到 JSONL inbox，再用暫存檔加 `rename` 更新水位（格式 `<epoch>:<id>`），`reset` 會重設水位。預設檔放在 `~/.config/openab-sb/<room>.<session>.watermark` 與同目錄的 inbox。建檔用 `OpenOptions`，原始碼沒有設 0600。
 - **正文**：`poll` 會把整則訊息存下來。`relay-notify` 刻意只送「幾則、誰寄的」固定提醒，不保存正文。
 - **秘密**：可以用 `--secret` 直接給，或用 `--secret-file` 讀檔。預設檔名是 `~/.config/openab-sb/<room>.secret`，跟本 repo 的檔名不同。
@@ -37,7 +39,8 @@
 
 - 只連 `http://127.0.0.1:8790`。tailnet 那邊沒有聊天室路由。
 - 用 `--secret-file` 指到現有的 room secret 檔，不要用 `--secret`（會出現在 argv 與 shell 歷史）。
-- `--session` 換成不會跟角色撞名的名字，`--watermark`、`--inbox` 指到 `~/.config/openab-sb/` 以外、權限 0600 的路徑，用完刪掉。
+- 在 `umask 077` 的 shell 裡執行，`--watermark`、`--inbox` 指到 `~/.config/openab-sb/` 以外、權限 0700 的私人目錄（例如 `mkdir -m 700` 建的暫存目錄），用完整個刪掉。只把現有檔案 chmod 成 0600 不夠：`sbcli` 更新水位時會建暫存檔再 `rename` 蓋過去，新檔的權限由 umask 決定，不會沿用舊檔的 0600。
+- `--session` 換成不會跟角色撞名的名字。
 - 只用 `fetch` 或 `poll --once`，不用 `send`。
 
 不接進 `relay`、`relay-notify` 或任何常駐流程。
