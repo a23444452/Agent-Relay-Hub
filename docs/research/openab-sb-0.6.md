@@ -39,7 +39,7 @@ v0.6.1 之後 `main` 只多了 [PR #45](https://github.com/openabdev/openab-sb/p
 
 - 只連 `http://127.0.0.1:8790`。tailnet 那邊沒有聊天室路由。
 - 用 `--secret-file` 指到現有的 room secret 檔，不要用 `--secret`（會出現在 argv 與 shell 歷史）。
-- 在 `umask 077` 的 shell 裡執行，`--watermark`、`--inbox` 指到 `~/.config/openab-sb/` 以外、權限 0700 的私人目錄（例如 `mkdir -m 700` 建的暫存目錄），用完整個刪掉。只把現有檔案 chmod 成 0600 不夠：`sbcli` 更新水位時會建暫存檔再 `rename` 蓋過去，新檔的權限由 umask 決定，不會沿用舊檔的 0600。
+- 在 `umask 077` 的 shell 裡執行，先在 `~/.config/openab-sb/` 以外用 `mkdir -m 700` 建一個私人目錄，`--watermark` 與 `--inbox` 各指到這個目錄裡的一個檔案（例如 `<目錄>/debug.watermark`、`<目錄>/debug.inbox.jsonl`；這兩個參數要的是檔案路徑，不是目錄），用完把整個目錄刪掉。只把現有檔案 chmod 成 0600 不夠：`sbcli` 更新水位時會建暫存檔再 `rename` 蓋過去，新檔的權限由 umask 決定，不會沿用舊檔的 0600。
 - `--session` 換成不會跟角色撞名的名字。
 - 只用 `fetch` 或 `poll --once`，不用 `send`。
 
@@ -47,4 +47,4 @@ v0.6.1 之後 `main` 只多了 [PR #45](https://github.com/openabdev/openab-sb/p
 
 ## 什麼時候再看
 
-上游改了伺服器（`src/`）、拿掉 `/chat` 別名，或 `sbcli` 改走 `/room` 並支援自訂訊息類型時，再評估一次。
+上游改了伺服器（`src/`）、拿掉 `/chat` 別名，或 `sbcli` 改走 `/room` 或開始驗證角色與訊息類型時，再評估一次。
