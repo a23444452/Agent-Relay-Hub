@@ -248,13 +248,16 @@ hc attach <終端機>                          # 進去回答信任或核准提�
 
 ```bash
 scripts/herdr-dev lead claude
-scripts/herdr-dev reviewer codex
+scripts/herdr-dev reviewer codex --no-daemon
 scripts/herdr-dev worker ~/.kimi-code/bin/kimi
 scripts/herdr-dev scout grok
 scripts/herdr-dev analyst agy        # Gemini 4 Neon（Antigravity CLI），只參與開發
 ```
 
 `analyst` 只有開發團隊有，沒有 relay 角色與 token；`scripts/herdr-agent` 也不接受它。
+
+Codex 要加 `--no-daemon`：它預設透過共用的背景 server 執行指令，那裡的環境沒有 `HERDR_DEV_ROLE` 與
+`HC_TERMINAL_ID`，agent 就不知道自己的角色和終端機（見 [`codex-daemon-mcp.md`](docs/research/codex-daemon-mcp.md)）。
 
 各 agent 的用量可以在 herdr desktop 裡看（都是另外的專案，不在本 repo）：
 
