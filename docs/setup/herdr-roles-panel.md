@@ -64,7 +64,8 @@ Herdr 的設定目錄是 `~/.config/herdr-app`（下稱 app home）。
    ```
 
    它用 Herdr 給每個終端機的 `HC_TERMINAL_ID` 找到自己所在的終端機，執行
-   `hc label <自己> dev-role=<角色>`，再把終端機交給後面的 CLI（`exec`）。標籤跟著終端機走，所以每次重開
+   `hc label <自己> dev-role=<角色>`，再把終端機交給後面的 CLI（`exec`），並在 CLI 的環境變數加上
+   `HERDR_DEV_ROLE=<角色>`，讓 agent 自己的規範檔（例如 `~/.codex/AGENTS.md`）知道它是團隊的哪個角色。標籤跟著終端機走，所以每次重開
    agent 都照這樣啟動，就會自動回到「開發團隊」。
 
    - 不讀、不傳任何 token；不開新終端機，就在目前的分頁執行。
