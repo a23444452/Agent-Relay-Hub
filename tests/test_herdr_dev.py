@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 import stat
 import subprocess
 from pathlib import Path
@@ -37,6 +38,7 @@ class Calls:
         self.label_code = label_code
         self.runs: list[list[str]] = []
         self.execs: list[tuple[str, list[str]]] = []
+        self.envs: list[dict[str, str]] = []
 
     def run(self, argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         self.runs.append(argv)
@@ -47,8 +49,9 @@ class Calls:
             return subprocess.CompletedProcess(argv, self.get_code, stdout=out)
         return subprocess.CompletedProcess(argv, self.label_code, stdout="")
 
-    def execvp(self, file: str, args: list[str]) -> None:
+    def execvpe(self, file: str, args: list[str], env: dict[str, str]) -> None:
         self.execs.append((file, args))
+        self.envs.append(env)
 
     def labelled(self) -> list[list[str]]:
         return [argv for argv in self.runs if argv[1] == "label"]
@@ -65,7 +68,12 @@ def launcher(monkeypatch: pytest.MonkeyPatch):
 
 def patch(monkeypatch: pytest.MonkeyPatch, module, calls: Calls) -> None:
     monkeypatch.setattr(module.subprocess, "run", calls.run)
-    monkeypatch.setattr(module.os, "execvp", calls.execvp)
+    monkeypatch.setattr(module.os, "execvpe", calls.execvpe)
+    monkeypatch.setattr(module.os, "execvp", _no_execvp)
+
+
+def _no_execvp(_file: str, _args: list[str]) -> None:
+    raise AssertionError("the launcher must start the program with execvpe")
 
 
 def test_launcher_is_executable() -> None:
@@ -85,6 +93,20 @@ def test_checks_labels_then_labels_own_terminal_then_execs(
         [HC, "label", "t3", "dev-role=lead"],
     ]
     assert calls.execs == [("claude", ["claude", "--resume", "x"])]
+
+
+def test_program_gets_its_role_in_herdr_dev_role(launcher, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = Calls()
+    patch(monkeypatch, launcher, calls)
+    monkeypatch.setenv("HERDR_DEV_ROLE", "old")
+
+    launcher.main(["reviewer", "codex"])
+
+    env = calls.envs[0]
+    assert env["HERDR_DEV_ROLE"] == "reviewer"
+    assert env["HC_TERMINAL_ID"] == "t3"
+    assert env["PATH"] == os.environ["PATH"]
+    assert os.environ["HERDR_DEV_ROLE"] == "old"
 
 
 @pytest.mark.parametrize("role", ["lead", "reviewer", "worker", "scout", "analyst"])
@@ -266,10 +288,10 @@ def test_program_that_cannot_start_returns_127(
     calls = Calls()
     patch(monkeypatch, launcher, calls)
 
-    def fail(_file: str, _args: list[str]) -> None:
+    def fail(_file: str, _args: list[str], _env: dict[str, str]) -> None:
         raise OSError("not found")
 
-    monkeypatch.setattr(launcher.os, "execvp", fail)
+    monkeypatch.setattr(launcher.os, "execvpe", fail)
 
     assert launcher.main(["lead", "no-such-program"]) == 127
     assert len(capsys.readouterr().err.splitlines()) == 1

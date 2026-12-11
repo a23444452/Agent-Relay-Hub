@@ -1,7 +1,9 @@
 #!/usr/bin/env -S python3 -I
 
 # Start a dev-team agent in the current Herdr terminal and label that terminal dev-role=<role>,
-# so the Herdr roles panel lists it under the dev team even after a restart. No tokens involved.
+# so the Herdr roles panel lists it under the dev team even after a restart. The agent gets
+# HERDR_DEV_ROLE=<role> in its environment, so its own instructions know its role.
+# No tokens involved.
 
 from __future__ import annotations
 
@@ -36,7 +38,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RelayTerminal:
         return _error(RELAY_REFUSAL)
     try:
-        os.execvp(program_argv[0], program_argv)  # noqa: S606
+        os.execvpe(program_argv[0], program_argv, {**os.environ, "HERDR_DEV_ROLE": role})  # noqa: S606
     except OSError:
         return _error(f"could not start {program_argv[0]}", code=127)
     return 0
